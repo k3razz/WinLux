@@ -225,7 +225,30 @@ class VirtualTerminal:
         minutes, seconds = divmod(remainder, 60)
         return f"{hours}h {minutes}m {seconds}s"
 
-    def prefetch(self) -> None:
+    def prefetch(self, params: list[str] | None = None) -> None:
+        params = params or []
+        if params == ["-list", "ascii"]:
+            for name, art in ASCII_ARTS.items():
+                print(f"{CYAN}{name}{RESET}")
+                print(art)
+            return
+        if params[:2] == ["-set", "ascii"]:
+            if len(params) == 2:
+                print("Доступные ASCII: " + ", ".join(ASCII_NAMES))
+                selected = input("Название ASCII: ").strip().lower()
+            elif len(params) == 3:
+                selected = params[2].lower()
+            else:
+                raise ValueError("формат: prefetch -set ascii [НАЗВАНИЕ]")
+            if selected not in ASCII_ARTS:
+                raise ValueError("неизвестный ASCII. Список: " + ", ".join(ASCII_NAMES))
+            self.ascii_style = selected
+            self.save_settings()
+            print(f"ASCII установлен: {selected}")
+            return
+        if params:
+            raise ValueError("формат: prefetch [-list ascii | -set ascii [НАЗВАНИЕ]]")
+        logo = [CYAN + line + RESET for line in ASCII_ARTS[self.ascii_style].splitlines()]
         info = [
             f"{RED}{self.username}@{self.hostname}{RESET}",
             "-" * len(f"{self.username}@{self.hostname}"),
@@ -242,22 +265,19 @@ class VirtualTerminal:
             f"{RED}GPU:{RESET}         {GPU}",
             f"{RED}RAM:{RESET}         {RAM_USED_MIB}MiB / {RAM_TOTAL_MIB}MiB (virtual)",
         ]
-
         palette = (RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE)
         info += ["", "".join(c.replace("[1;3", "[4") + "   " for c in palette) + RESET]
-
-        width = max(len(ANSI.sub("", row)) for row in LOGO) + 3
+        width = max(len(ANSI.sub("", row)) for row in logo) + 3
         needed = width + max(len(ANSI.sub("", row)) for row in info)
         print()
         if shutil.get_terminal_size().columns < needed:
-            print("\n".join(LOGO + [""] + info))
+            print("\n".join(logo + [""] + info))
         else:
-            for index in range(max(len(LOGO), len(info))):
-                left = LOGO[index] if index < len(LOGO) else ""
+            for index in range(max(len(logo), len(info))):
+                left = logo[index] if index < len(logo) else ""
                 right = info[index] if index < len(info) else ""
                 print(left + " " * (width - len(ANSI.sub("", left))) + right)
         print()
-
     def path(self, name: str) -> Path:
         if name == "~" or name.startswith("~/"):
             name = HOME + name[1:]
@@ -413,7 +433,7 @@ class VirtualTerminal:
 
         if command == "help": self.help(args)
         elif command == "man": self.help(args)
-        elif command in ("prefetch", "neofetch"): self.prefetch()
+        elif command in ("prefetch", "neofetch"): self.prefetch(args)
         elif command == "pwd": print(self.cwd)
         elif command == "whoami": print(self.username)
         elif command == "hostname": print(self.hostname)
