@@ -146,6 +146,7 @@ class VirtualTerminal:
         self.started_at = time.monotonic()
         self.previous_cwd = HOME
         self.history: list[str] = []
+        self.last_status = 0
 
     def prompt(self) -> str:
         shown = "~" if self.cwd == "/home/user" else self.cwd
@@ -621,7 +622,9 @@ class VirtualTerminal:
             args = params
 
         needs = {"mkdir": 1, "rmdir": 1, "touch": 1, "cat": 1, "head": 1, "tail": 1,
-                 "wc": 1, "grep": 2, "cp": 2, "mv": 2, "man": 1}
+                 "wc": 1, "grep": 2, "cp": 2, "mv": 2, "man": 1, "stat": 1,
+                 "basename": 1, "dirname": 1, "sort": 1, "uniq": 1, "rev": 1,
+                 "nl": 1, "tac": 1}
         if len(args) < needs.get(command, 0) or (command == "rm" and not args and "f" not in flags):
             raise ValueError("не хватает аргументов (см. help " + command + ")")
 
@@ -671,8 +674,8 @@ class VirtualTerminal:
             print(self.username)
         elif command == "df":
             used = self.directory_size(self.fs.root)
-            print("Filesystem      Size  Used  Avail  Use%  Mounted on")
-            print(f"winlux-root     {used}  {used}  0  100%  / (virtual)")
+            print("Filesystem      Used (bytes)  Mounted on")
+            print(f"winlux-root     {used:<13} / (virtual; no fixed capacity)")
         elif command == "du":
             target = self.path(args[0] if args else self.cwd)
             if not target.exists():
@@ -730,9 +733,9 @@ class VirtualTerminal:
                     "clr", "stat", "du", "df", "seq", "sort", "uniq", "rev", "nl", "tac",
                 } else f"{name}: not found")
         elif command == "true":
-            return
+            self.last_status = 0
         elif command == "false":
-            print("false")
+            self.last_status = 1
         elif command == "echo": print(" ".join(args))
         elif command in ("clear", "clr"): print("\033[2J\033[H", end="")
         elif command in ("q", "quit", "exit"): self.running = False
