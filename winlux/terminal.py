@@ -75,7 +75,17 @@ HELP_PAGES = [
         ("cd [ПУТЬ]", "перейти в папку (~, .., -)"),
         ("ls [-a] [-l] [ПУТЬ]", "список файлов"),
         ("tree [ПУТЬ]", "дерево папок"),
-        ("clear", "очистить экран"),
+        ("clear, clr", "очистить экран"),
+        ("net GET URL [BODY]", "HTTP GET-запрос и просмотр ответа сайта"),
+        ("net POST URL BODY", "HTTP POST-запрос"),
+        ("net status URL", "проверить HTTP-статус сайта"),
+        ("stat PATH", "информация о файле или папке"),
+        ("du [PATH]", "размер папки или файла"),
+        ("df", "сводка виртуальной файловой системы"),
+        ("sort|uniq|rev|nl|tac FILE", "обработка строк файла"),
+        ("basename|dirname PATH", "имя файла или родительская папка"),
+        ("seq [START] END", "вывести последовательность чисел"),
+        ("id|groups|which|type", "информация о пользователе и командах"),
         ("q, quit, exit", "выйти из WinLux"),
     ]),
     ("Файлы и текст", [
@@ -532,6 +542,68 @@ class VirtualTerminal:
         except zipfile.BadZipFile as error:
             raise ValueError("GitHub вернул повреждённый ZIP-архив") from error
 
+    def net_request(self, params: list[str]) -> None:
+        if len(params) < 2:
+            raise ValueError("формат: net GET|POST|status URL [BODY]")
+        method = params[0].upper()
+        url = params[1]
+        if not re.match(r"^https?://", url, re.I):
+            raise ValueError("нужна полная ссылка, начинающаяся с http:// или https://")
+        if method not in ("GET", "POST", "STATUS", "HEAD"):
+            raise ValueError("доступны методы GET, POST и status")
+        data = None
+        if method == "POST":
+            if len(params) < 3:
+                raise ValueError("формат: net POST URL BODY")
+            data = " ".join(params[2:]).encode("utf-8")
+        request_method = "HEAD" if method in ("STATUS", "HEAD") else method
+        request = Request(
+            url,
+            data=data,
+            method=request_method,
+            headers={"User-Agent": "WinLux/0.2", "Accept": "*/*",
+                     "Content-Type": "text/plain; charset=utf-8"},
+        )
+        try:
+            try:
+                response = urlopen(request, timeout=15)
+            except HTTPError as error:
+                response = error
+            except URLError as error:
+                raise ValueError(f"ошибка подключения: {error.reason}") from error
+            with response:
+                status = response.status
+                print(f"HTTP {status} {getattr(response, 'reason', '')}")
+                print(f"URL: {response.geturl()}")
+                print(f"Content-Type: {response.headers.get('Content-Type', 'не указан')}")
+                print(f"Content-Length: {response.headers.get('Content-Length', 'не указан')}")
+                if request_method == "HEAD":
+                    return
+                raw = response.read(1024 * 1024 + 1)
+                truncated = len(raw) > 1024 * 1024
+                raw = raw[:1024 * 1024]
+                charset = response.headers.get_content_charset() or "utf-8"
+                body = raw.decode(charset, errors="replace")
+                if body:
+                    print("\n--- response body ---")
+                    print(body)
+                if truncated:
+                    print("\n[ответ обрезан: показан первый 1 MiB]")
+        except (TimeoutError, OSError) as error:
+            raise ValueError(f"не удалось выполнить запрос: {error}") from error
+
+    def directory_size(self, target: Path) -> int:
+        if target.is_file():
+            return target.stat().st_size
+        total = 0
+        for item in self.walk(target):
+            if item.is_file():
+                try:
+                    total += item.stat().st_size
+                except OSError:
+                    pass
+        return total
+
     def dispatch(self, command: str, params: list[str]) -> None:
         count = 10
         if command in ("head", "tail") and params[:1] == ["-n"]:
@@ -572,6 +644,7 @@ class VirtualTerminal:
             for number, item in enumerate(self.history, 1):
                 print(f"{number:>4}  {item}")
         elif command == "addon": self.addon_command(args)
+        elif command == "net": self.net_request(args)
         elif command == "gh":
             if len(args) != 2 or args[0] != "get":
                 raise ValueError("формат: gh get USER/REPO")
@@ -592,8 +665,76 @@ class VirtualTerminal:
             self.username = args[0]
             self.save_settings()
             print(f"Имя пользователя изменено на {self.username}")
+        elif command == "id":
+            print(f"uid=1000({self.username}) gid=1000({self.username}) groups=1000({self.username})")
+        elif command == "groups":
+            print(self.username)
+        elif command == "df":
+            used = self.directory_size(self.fs.root)
+            print("Filesystem      Size  Used  Avail  Use%  Mounted on")
+            print(f"winlux-root     {used}  {used}  0  100%  / (virtual)")
+        elif command == "du":
+            target = self.path(args[0] if args else self.cwd)
+            if not target.exists():
+                raise ValueError("путь не найден")
+            print(f"{self.directory_size(target)}\t{self.fs.virtual_path(target)}")
+        elif command == "stat":
+            target = self.path(args[0])
+            if not target.exists():
+                raise ValueError("путь не найден")
+            info = target.stat()
+            print(f"  File: {self.fs.virtual_path(target)}")
+            print(f"  Size: {info.st_size}")
+            print(f"  Type: {'directory' if target.is_dir() else 'regular file'}")
+            print(f"Modify: {datetime.fromtimestamp(info.st_mtime).strftime('%Y-%m-%d %H:%M:%S')}")
+        elif command == "basename":
+            print(PurePosixPath(args[0]).name or "/")
+        elif command == "dirname":
+            print(str(PurePosixPath(args[0]).parent))
+        elif command in ("sort", "uniq", "rev", "nl", "tac"):
+            lines = self.read(args[0]).splitlines()
+            if command == "sort":
+                lines = sorted(lines)
+            elif command == "uniq":
+                lines = [line for index, line in enumerate(lines) if index == 0 or line != lines[index - 1]]
+            elif command == "rev":
+                lines = [line[::-1] for line in lines]
+            elif command == "nl":
+                lines = [f"{index:>6}  {line}" for index, line in enumerate(lines, 1)]
+            else:
+                lines.reverse()
+            for line in lines:
+                print(line)
+        elif command == "seq":
+            if len(args) not in (1, 2) or any(not re.fullmatch(r"-?\d+", item) for item in args):
+                raise ValueError("формат: seq [НАЧАЛО] КОНЕЦ")
+            start, end = (1, int(args[0])) if len(args) == 1 else (int(args[0]), int(args[1]))
+            if abs(end - start) > 10000:
+                raise ValueError("максимум 10000 чисел")
+            step = 1 if end >= start else -1
+            for number in range(start, end + step, step):
+                print(number)
+        elif command == "which":
+            known = {"ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv",
+                     "grep", "find", "head", "tail", "wc", "net", "addon", "prefetch", "clear"}
+            for name in args:
+                if name in known:
+                    print(f"/bin/{name}")
+                else:
+                    print(f"{name} not found")
+        elif command == "type":
+            for name in args:
+                print(f"{name} is a WinLux built-in command" if name in {
+                    "ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv",
+                    "grep", "find", "head", "tail", "wc", "net", "addon", "prefetch", "clear",
+                    "clr", "stat", "du", "df", "seq", "sort", "uniq", "rev", "nl", "tac",
+                } else f"{name}: not found")
+        elif command == "true":
+            return
+        elif command == "false":
+            print("false")
         elif command == "echo": print(" ".join(args))
-        elif command == "clear": print("\033[2J\033[H", end="")
+        elif command in ("clear", "clr"): print("\033[2J\033[H", end="")
         elif command in ("q", "quit", "exit"): self.running = False
         elif command == "cd":
             name = args[0] if args else HOME
