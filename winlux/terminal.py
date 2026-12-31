@@ -63,6 +63,7 @@ HELP_PAGES = [
         ("addon set NAME -list|SETTING VALUE", "просмотр и изменение настроек аддона"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("update", "проверить и установить новую версию WinLux"),
+        ("api", "отправить запрос к OpenAI-совместимому API (например, Groq)"),
         ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
         ("run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /usr"),
         ("sudo run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /sys"),
@@ -642,6 +643,82 @@ class VirtualTerminal:
         except zipfile.BadZipFile as error:
             raise ValueError("GitHub вернул повреждённый ZIP-архив") from error
 
+    def api_request(self, params: list[str]) -> None:
+        """Send a chat-completions request to an OpenAI-compatible API."""
+        if params:
+            raise ValueError("формат: api (далее следуйте подсказкам)")
+
+        print("OpenAI-совместимый API (Groq, OpenAI и другие)")
+        url = input("API URL: ").strip()
+        if not re.match(r"^https?://", url, re.I):
+            raise ValueError("нужна полная ссылка API с http:// или https://")
+        if not url.lower().endswith("/chat/completions"):
+            url = url.rstrip("/") + "/chat/completions"
+
+        api_key = input("API key: ").strip()
+        if not api_key:
+            raise ValueError("API-ключ не может быть пустым")
+        model = input("Модель: ").strip()
+        if not model:
+            raise ValueError("название модели не может быть пустым")
+        prompt = input("Запрос: ").strip()
+        if not prompt:
+            raise ValueError("запрос не может быть пустым")
+
+        payload = json.dumps({
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+        }, ensure_ascii=False).encode("utf-8")
+        request = Request(
+            url,
+            data=payload,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": f"WinLux/{VERSION}",
+            },
+        )
+        try:
+            try:
+                response = urlopen(request, timeout=60)
+            except HTTPError as error:
+                response = error
+            except URLError as error:
+                raise ValueError(f"ошибка подключения: {error.reason}") from error
+            with response:
+                raw = response.read(1024 * 1024 + 1)
+                if len(raw) > 1024 * 1024:
+                    raise ValueError("ответ API превышает 1 MiB")
+                charset = response.headers.get_content_charset() or "utf-8"
+                body = raw.decode(charset, errors="replace")
+                try:
+                    result = json.loads(body)
+                except json.JSONDecodeError:
+                    raise ValueError(f"API вернул не JSON (HTTP {response.status}):\n{body[:2000]}")
+                if response.status >= 400:
+                    message = result.get("error", result) if isinstance(result, dict) else result
+                    raise ValueError(f"API HTTP {response.status}: {json.dumps(message, ensure_ascii=False)[:2000]}")
+                try:
+                    answer = result["choices"][0]["message"]["content"]
+                except (KeyError, IndexError, TypeError):
+                    print("Ответ API:")
+                    print(json.dumps(result, ensure_ascii=False, indent=2)[:8000])
+                    return
+                if isinstance(answer, str):
+                    print("\n" + answer)
+                elif isinstance(answer, list):
+                    for part in answer:
+                        if isinstance(part, dict) and isinstance(part.get("text"), str):
+                            print(part["text"])
+                        else:
+                            print(json.dumps(part, ensure_ascii=False))
+                else:
+                    print(json.dumps(answer, ensure_ascii=False, indent=2))
+        except (TimeoutError, OSError) as error:
+            raise ValueError(f"не удалось выполнить запрос: {error}") from error
+
     def net_request(self, params: list[str]) -> None:
         if len(params) < 2:
             raise ValueError("формат: net GET|POST|status URL [BODY]")
@@ -784,6 +861,7 @@ class VirtualTerminal:
             for number, item in enumerate(self.history, 1):
                 print(f"{number:>4}  {item}")
         elif command == "addon": self.addon_command(args)
+        elif command == "api": self.api_request(args)
         elif command == "net": self.net_request(args)
         elif command == "curl":
             if args[:1] == ["-I"] and len(args) == 2:
