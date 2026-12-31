@@ -1,6 +1,13 @@
 """Command interpreter for the WinLux virtual terminal."""
 
+import io
+import os
+import re
+import shutil
 import time
+from contextlib import redirect_stdout
+from datetime import datetime
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from .config import (
@@ -33,6 +40,66 @@ LOGO = [
     "              " + WHITE + "W I N L U X" + RESET,
 ]
 
+HOME = "/home/user"
+ANSI = re.compile(r"\033\[[0-9;]*[A-Za-z]")
+TOKEN = re.compile(r"""\s*(?:(>>|>)|((?:"[^"]*"|'[^']*'|[^\s>"'])+))""")
+
+HELP_PAGES = [
+    ("Система и навигация", [
+        ("help [N|КОМАНДА]", "страница справки или описание команды"),
+        ("man КОМАНДА", "описание команды"),
+        ("prefetch, neofetch", "логотип и информация о системе"),
+        ("whoami", "имя пользователя"),
+        ("hostname", "имя компьютера"),
+        ("uname [-a]", "информация о ядре"),
+        ("date", "дата и время"),
+        ("uptime", "время работы сессии"),
+        ("free", "память (виртуальная)"),
+        ("history", "история команд"),
+        ("pwd", "текущая папка"),
+        ("cd [ПУТЬ]", "перейти в папку (~, .., -)"),
+        ("ls [-a] [-l] [ПУТЬ]", "список файлов"),
+        ("tree [ПУТЬ]", "дерево папок"),
+        ("clear", "очистить экран"),
+        ("exit", "выйти"),
+    ]),
+    ("Файлы и текст", [
+        ("mkdir [-p] ПАПКА...", "создать папку"),
+        ("rmdir ПАПКА...", "удалить пустую папку"),
+        ("touch ФАЙЛ...", "создать файл или обновить время"),
+        ("cat ФАЙЛ...", "показать содержимое"),
+        ("head [-n N] ФАЙЛ", "первые строки"),
+        ("tail [-n N] ФАЙЛ", "последние строки"),
+        ("wc ФАЙЛ...", "строки, слова, байты"),
+        ("grep [-i] ТЕКСТ ФАЙЛ...", "поиск строки в файлах"),
+        ("find [ПУТЬ] [-name МАСКА]", "поиск файлов"),
+        ("echo ТЕКСТ", "вывести текст"),
+        ("cp [-r] ОТКУДА КУДА", "копировать"),
+        ("mv ОТКУДА КУДА", "переместить или переименовать"),
+        ("rm [-r] [-f] ПУТЬ...", "удалить"),
+        ("КОМАНДА > ФАЙЛ", "записать вывод в файл"),
+        ("КОМАНДА >> ФАЙЛ", "дописать вывод в файл"),
+    ]),
+]
+
+
+def tokenize(line: str) -> list[tuple[str, bool]]:
+    """Split a line into (word, is_redirect) pairs, honouring quotes."""
+    tokens, position = [], 0
+    line = line.rstrip()
+    while position < len(line):
+        match = TOKEN.match(line, position)
+        if not match:
+            raise ValueError("незакрытая кавычка")
+        operator, word = match.groups()
+        if operator:
+            tokens.append((operator, True))
+        else:
+            word = re.sub(r""""([^"]*)"|'([^']*)'""", lambda m: m[1] if m[1] is not None else m[2], word)
+            tokens.append((word, False))
+        position = match.end()
+    return tokens
+
 
 class VirtualTerminal:
     def __init__(self, project_dir: Path) -> None:
@@ -43,6 +110,8 @@ class VirtualTerminal:
         self.running = True
         self.project_dir = project_dir
         self.started_at = time.monotonic()
+        self.previous_cwd = HOME
+        self.history: list[str] = []
 
     def prompt(self) -> str:
         shown = "~" if self.cwd == "/home/user" else self.cwd
@@ -50,30 +119,39 @@ class VirtualTerminal:
             shown = "~" + self.cwd[len("/home/user"):]
         return f"{GREEN}{self.username}@{self.hostname}{RESET}:{BLUE}{shown}{RESET}$ "
 
-    def help(self) -> None:
-        print(f"""WinLux {VERSION} — available commands
-  help       Show this help message
-  prefetch   Show the logo and system information
-  pwd        Print the virtual directory
-  ls         List files and directories
-  cd PATH    Change virtual directory
-  clear      Clear the terminal
-  exit       Close WinLux
+    def help(self, params: list[str] = ()) -> None:
+        topic = params[0] if params else "1"
+        total = len(HELP_PAGES)
+        if topic.isdigit():
+            page = int(topic)
+            if not 1 <= page <= total:
+                raise ValueError(f"нет страницы {page}, есть 1-{total}")
+            title, rows = HELP_PAGES[page - 1]
+            print(f"{CYAN}WinLux {VERSION} - справка {page}/{total}: {title}{RESET}")
+            for usage, text in rows:
+                print(f"  {usage:<28} {text}")
+            print(f"Другая страница: help {page % total + 1}")
+            return
+        for _, rows in HELP_PAGES:
+            for usage, text in rows:
+                if topic in usage.split()[0].rstrip(",") or usage.startswith(topic + " "):
+                    print(f"{usage} - {text}")
+                    return
+        raise ValueError(f"нет справки по '{topic}'")
 
-Commands operate only inside the .env virtual filesystem.
-""")
-
-    def prefetch(self) -> None:
+    def uptime(self) -> str:
         elapsed = int(time.monotonic() - self.started_at)
         hours, remainder = divmod(elapsed, 3600)
         minutes, seconds = divmod(remainder, 60)
-        uptime = f"{hours}h {minutes}m {seconds}s"
+        return f"{hours}h {minutes}m {seconds}s"
 
+    def prefetch(self) -> None:
         info = [
             f"{RED}{self.username}@{self.hostname}{RESET}",
+            "-" * len(f"{self.username}@{self.hostname}"),
             f"{RED}OS:{RESET}          {DISTRO} {VERSION}",
             f"{RED}Kernel:{RESET}      {KERNEL}",
-            f"{RED}Uptime:{RESET}      {uptime}",
+            f"{RED}Uptime:{RESET}      {self.uptime()}",
             f"{RED}Packages:{RESET}    {PACKAGES} (virtual)",
             f"{RED}Shell:{RESET}       {SHELL}",
             f"{RED}Resolution:{RESET}  {RESOLUTION} (virtual)",
@@ -85,42 +163,242 @@ Commands operate only inside the .env virtual filesystem.
             f"{RED}RAM:{RESET}         {RAM_USED_MIB}MiB / {RAM_TOTAL_MIB}MiB (virtual)",
         ]
 
+        palette = (RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE)
+        info += ["", "".join(c.replace("[1;3", "[4") + "   " for c in palette) + RESET]
+
+        width = max(len(ANSI.sub("", row)) for row in LOGO) + 3
+        needed = width + max(len(ANSI.sub("", row)) for row in info)
         print()
-        for index in range(max(len(LOGO), len(info))):
-            left = LOGO[index] if index < len(LOGO) else ""
-            right = info[index] if index < len(info) else ""
-            print(f"{left:<48} {right}")
+        if shutil.get_terminal_size().columns < needed:
+            print("\n".join(LOGO + [""] + info))
+        else:
+            for index in range(max(len(LOGO), len(info))):
+                left = LOGO[index] if index < len(LOGO) else ""
+                right = info[index] if index < len(info) else ""
+                print(left + " " * (width - len(ANSI.sub("", left))) + right)
         print()
+
+    def path(self, name: str) -> Path:
+        if name == "~" or name.startswith("~/"):
+            name = HOME + name[1:]
+        return self.fs.resolve(name, self.cwd)
+
+    def read(self, name: str) -> str:
+        target = self.path(name)
+        if target.is_dir():
+            raise ValueError(f"{name}: это папка")
+        if not target.exists():
+            raise ValueError(f"{name}: нет такого файла")
+        return target.read_text(encoding="utf-8", errors="replace")
+
+    def protect(self, target: Path, name: str) -> None:
+        """Refuse to remove or move the root, or the folder we are standing in."""
+        current = self.path(self.cwd)
+        if target in (self.fs.root, current) or target in current.parents:
+            raise ValueError(f"{name}: нельзя удалить или переместить корень или текущую папку")
+
+    def walk(self, folder: Path):
+        for item in sorted(folder.iterdir()):
+            yield item
+            if item.is_dir() and not item.is_symlink():
+                yield from self.walk(item)
 
     def execute(self, line: str) -> None:
-        args = line.strip().split()
-        if not args:
-            return
-        command, *params = args
+        command = "winsh"
         try:
-            if command == "help": self.help()
-            elif command == "prefetch": self.prefetch()
-            elif command == "pwd": print(self.cwd)
-            elif command == "ls":
-                entries = self.fs.list_dir(params[0] if params else self.cwd)
-                print("  ".join(entries) if entries else "(empty)")
-            elif command == "cd":
-                target_arg = params[0] if params else "/home/user"
-                target = self.fs.resolve(target_arg, self.cwd)
-                if target.is_dir(): self.cwd = self.fs.virtual_path(target)
-                else: print(f"cd: no such virtual directory: {target_arg}")
-            elif command == "clear": print("\033[2J\033[H", end="")
-            elif command == "exit": self.running = False
-            else: print(f"{command}: command not found (host commands are disabled)")
-        except (OSError, ValueError) as error:
+            tokens = tokenize(line)
+            if not tokens:
+                return
+            self.history.append(line.strip())
+            redirect = None
+            operators = [i for i, (_, is_op) in enumerate(tokens) if is_op]
+            if operators:
+                i = operators[0]
+                if i == 0 or i != len(tokens) - 2 or tokens[-1][1]:
+                    raise ValueError("формат: КОМАНДА > ФАЙЛ")
+                redirect = (self.path(tokens[-1][0]), "a" if tokens[i][0] == ">>" else "w")
+                tokens = tokens[:i]
+            command, *params = [word for word, _ in tokens]
+            if not redirect:
+                self.dispatch(command, params)
+                return
+            buffer = io.StringIO()
+            with redirect_stdout(buffer):
+                self.dispatch(command, params)
+            with redirect[0].open(redirect[1], encoding="utf-8") as file:
+                file.write(ANSI.sub("", buffer.getvalue()))
+        except OSError as error:
+            # error.strerror omits the real host path
+            print(f"{command}: {error.strerror or error}")
+        except ValueError as error:
             print(f"{command}: {error}")
 
+    def dispatch(self, command: str, params: list[str]) -> None:
+        count = 10
+        if command in ("head", "tail") and params[:1] == ["-n"]:
+            if len(params) < 2 or not params[1].isdigit():
+                raise ValueError("после -n нужно число")
+            count, params = int(params[1]), params[2:]
+        flags, args = set(), []
+        if command in ("ls", "rm", "cp", "mkdir", "grep", "uname"):
+            for p in params:
+                if p.startswith("-") and len(p) > 1:
+                    flags.update(p[1:])
+                else:
+                    args.append(p)
+        else:
+            args = params
+
+        needs = {"mkdir": 1, "rmdir": 1, "touch": 1, "cat": 1, "head": 1, "tail": 1,
+                 "wc": 1, "grep": 2, "cp": 2, "mv": 2, "man": 1}
+        if len(args) < needs.get(command, 0) or (command == "rm" and not args and "f" not in flags):
+            raise ValueError("не хватает аргументов (см. help " + command + ")")
+
+        if command == "help": self.help(args)
+        elif command == "man": self.help(args)
+        elif command in ("prefetch", "neofetch"): self.prefetch()
+        elif command == "pwd": print(self.cwd)
+        elif command == "whoami": print(self.username)
+        elif command == "hostname": print(self.hostname)
+        elif command == "uname":
+            print(f"{DISTRO} {self.hostname} {KERNEL} x86_64" if "a" in flags else DISTRO)
+        elif command == "date": print(datetime.now().strftime("%d.%m.%Y %H:%M:%S"))
+        elif command == "uptime": print(self.uptime())
+        elif command == "free":
+            print(f"всего {RAM_TOTAL_MIB}MiB, занято {RAM_USED_MIB}MiB, "
+                  f"свободно {RAM_TOTAL_MIB - RAM_USED_MIB}MiB (виртуально)")
+        elif command == "history":
+            for number, item in enumerate(self.history, 1):
+                print(f"{number:>4}  {item}")
+        elif command == "echo": print(" ".join(args))
+        elif command == "clear": print("\033[2J\033[H", end="")
+        elif command == "exit": self.running = False
+        elif command == "cd":
+            name = args[0] if args else HOME
+            if name == "-":
+                name = self.previous_cwd
+            target = self.path(name)
+            if not target.is_dir():
+                raise ValueError(f"нет такой папки: {name}")
+            self.previous_cwd, self.cwd = self.cwd, self.fs.virtual_path(target)
+        elif command == "ls":
+            name = args[0] if args else self.cwd
+            target = self.path(name)
+            if not target.exists():
+                raise ValueError(f"{name}: нет такого файла или папки")
+            items = sorted(target.iterdir()) if target.is_dir() else [target]
+            items = [p for p in items if "a" in flags or not p.name.startswith(".")]
+            names = [p.name + ("/" if p.is_dir() else "") for p in items]
+            if "l" in flags:
+                for item, label in zip(items, names):
+                    info = item.stat()
+                    changed = datetime.fromtimestamp(info.st_mtime).strftime("%d.%m %H:%M")
+                    print(f"{'d' if item.is_dir() else '-'} {info.st_size:>8} {changed} {label}")
+            else:
+                print("  ".join(names) if names else "(пусто)")
+        elif command == "tree":
+            top = self.path(args[0] if args else self.cwd)
+            if not top.is_dir():
+                raise ValueError("это не папка")
+            print(self.fs.virtual_path(top))
+            for item in self.walk(top):
+                depth = len(item.relative_to(top).parts)
+                print("    " * (depth - 1) + "|-- " + item.name + ("/" if item.is_dir() else ""))
+        elif command == "find":
+            pattern = "*"
+            if "-name" in args:
+                i = args.index("-name")
+                if i + 1 >= len(args):
+                    raise ValueError("после -name нужна маска")
+                pattern = args[i + 1]
+                args = args[:i] + args[i + 2:]
+            top = self.path(args[0] if args else self.cwd)
+            if not top.is_dir():
+                raise ValueError("это не папка")
+            for item in self.walk(top):
+                if fnmatchcase(item.name, pattern):
+                    print(self.fs.virtual_path(item))
+        elif command == "mkdir":
+            for name in args:
+                self.path(name).mkdir(parents="p" in flags, exist_ok="p" in flags)
+        elif command == "rmdir":
+            for name in args:
+                target = self.path(name)
+                self.protect(target, name)
+                target.rmdir()
+        elif command == "touch":
+            for name in args:
+                self.path(name).touch()
+        elif command == "rm":
+            for name in args:
+                target = self.path(name)
+                self.protect(target, name)
+                if not target.exists():
+                    if "f" in flags:
+                        continue
+                    raise ValueError(f"{name}: нет такого файла")
+                if not target.is_dir():
+                    target.unlink()
+                elif flags & {"r", "R"}:
+                    shutil.rmtree(target)
+                else:
+                    raise ValueError(f"{name}: это папка, используйте rm -r")
+        elif command in ("cp", "mv"):
+            if len(args) != 2:
+                raise ValueError("нужно ровно два пути")
+            source, destination = self.path(args[0]), self.path(args[1])
+            if not source.exists():
+                raise ValueError(f"{args[0]}: нет такого файла")
+            if destination.is_dir():
+                destination = destination / source.name
+            if destination == source or source in destination.parents:
+                raise ValueError("нельзя копировать или перемещать в самого себя")
+            if command == "mv":
+                self.protect(source, args[0])
+                if destination.is_dir() or (source.is_dir() and destination.exists()):
+                    raise ValueError("место назначения уже существует")
+                shutil.move(source, destination)
+            elif not source.is_dir():
+                shutil.copyfile(source, destination)
+            elif flags & {"r", "R"}:
+                if destination.exists():
+                    raise ValueError("место назначения уже существует")
+                shutil.copytree(source, destination)
+            else:
+                raise ValueError("для папки используйте cp -r")
+        elif command == "cat":
+            for name in args:
+                text = self.read(name)
+                print(text, end="" if text.endswith("\n") or not text else "\n")
+        elif command in ("head", "tail"):
+            lines = self.read(args[0]).splitlines()
+            chosen = lines[:count] if command == "head" else lines[max(len(lines) - count, 0):]
+            for text in chosen:
+                print(text)
+        elif command == "wc":
+            for name in args:
+                text = self.read(name)
+                print(f"{len(text.splitlines())} {len(text.split())} {self.path(name).stat().st_size} {name}")
+        elif command == "grep":
+            pattern, *names = args
+            fold = str.lower if "i" in flags else str
+            for name in names:
+                for text in self.read(name).splitlines():
+                    if fold(pattern) in fold(text):
+                        print(f"{name}: {text}" if len(names) > 1 else text)
+        else:
+            print(f"{command}: команда не найдена (команды компьютера отключены)")
+
     def run(self) -> None:
+        if os.name == "nt":
+            os.system("")  # включает ANSI-цвета в консоли Windows
         print(f"{DISTRO} {VERSION}")
-        print("Type 'help' to get started.\\n")
+        print("Type 'help' to get started.\n")
         while self.running:
             try: self.execute(input(self.prompt()))
-            except (EOFError, KeyboardInterrupt):
+            except KeyboardInterrupt:
+                print("^C")
+            except EOFError:
                 print()
                 break
         print("WinLux session closed.")

@@ -18,7 +18,8 @@ class VirtualFileSystem:
         return target
 
     def virtual_path(self, host_path: Path) -> str:
-        return "/" + host_path.relative_to(self.root).as_posix()
+        relative = host_path.relative_to(self.root).as_posix()
+        return "/" if relative == "." else "/" + relative
 
     def list_dir(self, cwd: str) -> list[str]:
         target = self.resolve(cwd, "/")
