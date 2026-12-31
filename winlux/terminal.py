@@ -549,6 +549,9 @@ class VirtualTerminal:
         if len(params) < 2:
             raise ValueError("формат: net GET|POST|status URL [BODY]")
         method = params[0].upper()
+        raw_output = method == "GET" and "--raw" in params
+        if raw_output:
+            params = [item for item in params if item != "--raw"]
         url = params[1]
         if not re.match(r"^https?://", url, re.I):
             raise ValueError("нужна полная ссылка, начинающаяся с http:// или https://")
@@ -585,6 +588,13 @@ class VirtualTerminal:
                 raw = response.read(1024 * 1024 + 1)
                 truncated = len(raw) > 1024 * 1024
                 raw = raw[:1024 * 1024]
+                content_type = response.headers.get("Content-Type", "").lower()
+                if request_method == "GET" and not raw_output and any(
+                    kind in content_type for kind in ("text/html", "text/css", "javascript")
+                ):
+                    print("Тело ответа скрыто: HTML/CSS/JavaScript.")
+                    print("Для просмотра исходного ответа добавьте --raw.")
+                    return
                 charset = response.headers.get_content_charset() or "utf-8"
                 body = raw.decode(charset, errors="replace")
                 if body:
