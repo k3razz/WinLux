@@ -1,1 +1,0 @@
-"""WinLux terminal emulator package."""
