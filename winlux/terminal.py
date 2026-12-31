@@ -9,14 +9,14 @@ from .config import (
 )
 from .virtual_fs import VirtualFileSystem
 
-RESET = "\\033[0m"
-CYAN = "\\033[1;36m"
-GREEN = "\\033[1;32m"
-RED = "\\033[1;31m"
-YELLOW = "\\033[1;33m"
-BLUE = "\\033[1;34m"
-MAGENTA = "\\033[1;35m"
-WHITE = "\\033[1;37m"
+RESET = "\033[0m"
+CYAN = "\033[1;36m"
+GREEN = "\033[1;32m"
+RED = "\033[1;31m"
+YELLOW = "\033[1;33m"
+BLUE = "\033[1;34m"
+MAGENTA = "\033[1;35m"
+WHITE = "\033[1;37m"
 
 LOGO = [
     "             " + CYAN + ".-========-." + RESET,
@@ -109,7 +109,7 @@ Commands operate only inside the .env virtual filesystem.
                 target = self.fs.resolve(target_arg, self.cwd)
                 if target.is_dir(): self.cwd = self.fs.virtual_path(target)
                 else: print(f"cd: no such virtual directory: {target_arg}")
-            elif command == "clear": print("\\033[2J\\033[H", end="")
+            elif command == "clear": print("\033[2J\033[H", end="")
             elif command == "exit": self.running = False
             else: print(f"{command}: command not found (host commands are disabled)")
         except (OSError, ValueError) as error:
