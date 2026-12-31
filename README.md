@@ -80,7 +80,7 @@ WinLux can make HTTP requests using Python's standard library:
 
 ```text
 net status https://example.com
-net GET https://example.com
+net GET https://example.com\nnet GET https://example.com --raw
 net POST https://example.com/api "hello"
 curl https://example.com
 curl -I https://example.com
@@ -88,7 +88,7 @@ wget https://example.com/file.zip
 ```
 
 - `net status URL` sends a HEAD request and displays the HTTP status and response headers.
-- `net GET URL` downloads and displays a text response.
+- `net GET URL` displays text/JSON responses; HTML, CSS and JavaScript bodies are hidden by default. Add `--raw` to show the full response.
 - `net POST URL BODY` sends the supplied text as the request body.
 - `curl URL` is a shortcut for GET; `curl -I URL` checks headers/status.
 - `wget URL [FILE]` saves a download into the virtual filesystem (10 MiB limit).
