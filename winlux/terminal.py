@@ -43,7 +43,7 @@ LOGO_ART = """                     ▄▄▄▀▀▀█
                      ▀▀     """
 LOGO = [CYAN + line + RESET for line in LOGO_ART.splitlines()]
 
-ASCII_ARTS = {"standard": LOGO_ART, "tmplr": "┓ ┏┓\n┃┃┃┃\n┗┻┛┗┛", "shadow": "██╗    ██╗██╗\n██║    ██║██║\n██║ █╗ ██║██║\n██║███╗██║██║\n╚███╔███╔╝███████╗\n ╚══╝╚══╝ ╚══════╝", "calvin": "╦ ╦╦\n║║║║\n╚╩╝╩═╝", "classy": "  ▄▄▄             ▄▄▄\n █▀██  ██  ██▀▀  ▀██▀\n   ██  ██  ██     ██\n   ██  ██  ██     ██\n   ██▄ ██▄ ██     ██\n   ▀████▀███▀    ████████", "future": "╻ ╻╻\n┃╻┃┃\n┗┻┛┗━╸", "terrace": "░██       ░██ ░██\n░██       ░██ ░██\n░██  ░██  ░██ ░██\n░██ ░████ ░██ ░██\n░██░██ ░██░██ ░██\n░████   ░████ ░██\n░███     ░███ ░██████████"}
+ASCII_ARTS = {"standart": LOGO_ART, "tmplr": "┓ ┏┓\n┃┃┃┃\n┗┻┛┗┛", "shadow": "██╗    ██╗██╗\n██║    ██║██║\n██║ █╗ ██║██║\n██║███╗██║██║\n╚███╔███╔╝███████╗\n ╚══╝╚══╝ ╚══════╝", "calvin": "╦ ╦╦\n║║║║\n╚╩╝╩═╝", "classy": "  ▄▄▄             ▄▄▄\n █▀██  ██  ██▀▀  ▀██▀\n   ██  ██  ██     ██\n   ██  ██  ██     ██\n   ██▄ ██▄ ██     ██\n   ▀████▀███▀    ████████", "future": "╻ ╻╻\n┃╻┃┃\n┗┻┛┗━╸", "terrace": "░██       ░██ ░██\n░██       ░██ ░██\n░██  ░██  ░██ ░██\n░██ ░████ ░██ ░██\n░██░██ ░██░██ ░██\n░████   ░████ ░██\n░███     ░███ ░██████████"}
 ASCII_NAMES = tuple(ASCII_ARTS)
 
 HOME = "/home/user"
@@ -54,7 +54,7 @@ HELP_PAGES = [
     ("Система и навигация", [
         ("help [N|КОМАНДА]", "страница справки или описание команды"),
         ("man КОМАНДА", "описание команды"),
-        ("prefetch, neofetch", "логотип и информация о системе"),
+        ("prefetch [ -set ascii | -list ascii ]", "настройка ASCII-логотипа и информация о системе"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
         ("run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /usr"),
@@ -157,19 +157,19 @@ class VirtualTerminal:
 
     def load_settings(self) -> None:
         """Load persistent user and Python settings from the WinLux data directory."""
-        self.ascii_style = "standard"
+        self.ascii_style = "standart"
         if not self.settings_path.exists():
             return
         try:
             settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
             username = settings.get("username")
             python_executable = settings.get("python_executable")
-            ascii_style = settings.get("ascii_style", "standard")
+            ascii_style = settings.get("ascii_style", "standart")
             if isinstance(username, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", username):
                 self.username = username
             if isinstance(python_executable, str) and python_executable:
                 self.python_executable = python_executable
-            self.ascii_style = ascii_style if ascii_style in ASCII_ARTS else "standard"
+            self.ascii_style = ascii_style if ascii_style in ASCII_ARTS else "standart"
         except (OSError, json.JSONDecodeError):
             print(f"{YELLOW}Предупреждение: настройки WinLux не удалось прочитать.{RESET}")
 
@@ -240,6 +240,8 @@ class VirtualTerminal:
                 selected = params[2].lower()
             else:
                 raise ValueError("формат: prefetch -set ascii [НАЗВАНИЕ]")
+            if selected == "standard":
+                selected = "standart"
             if selected not in ASCII_ARTS:
                 raise ValueError("неизвестный ASCII. Список: " + ", ".join(ASCII_NAMES))
             self.ascii_style = selected
