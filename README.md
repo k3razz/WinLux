@@ -32,7 +32,17 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `clear`, `exit`.
+`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `clear`, `exit`.
+
+## Python execution
+
+1. Configure the local Python interpreter with `py init` and enter its full path when prompted. You can also pass the path directly: `py init "E:\\Python\\python.exe"`.
+2. Place Python scripts somewhere inside `.env/root/`.
+3. Run `run script.py` to use `.env/root/usr/` as the working directory.
+4. Run `sudo run script.py` to use `.env/root/sys/` as the working directory. This changes the working directory only; it does not grant Windows administrator privileges.
+5. Rename the virtual terminal user with `rename-user NAME`. The name and Python path are saved in `.env/settings.json`.
+
+Python scripts are launched with the configured interpreter and without a host shell. The script file must resolve inside `.env/root/`. **This is not an operating-system sandbox:** a Python script can still access host files and processes through Python APIs. The working directory only determines where relative paths start. Only run scripts you trust.
 
 ## Requirements
 
