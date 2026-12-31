@@ -476,7 +476,6 @@ class VirtualTerminal:
             raise ValueError("формат: update")
 
         owner, name = "k3razz", "WinLux"
-        base_url = f"https://github.com/{owner}/{name}"
         headers = {"User-Agent": "WinLux-updater", "Accept": "application/vnd.github+json"}
         try:
             version_request = Request(
@@ -487,7 +486,7 @@ class VirtualTerminal:
                 remote_version = response.read(128).decode("utf-8").strip()
 
             def parse_version(value: str) -> tuple[int, ...]:
-                if not re.fullmatch(r"\\d+(?:\\.\\d+)*", value):
+                if not re.fullmatch(r"\d+(?:\.\d+)*", value):
                     raise ValueError(f"некорректный формат версии: {value!r}")
                 return tuple(int(part) for part in value.split("."))
 
@@ -523,7 +522,7 @@ class VirtualTerminal:
                     extracted.mkdir()
                     for item in entries:
                         archive_path = PurePosixPath(item.filename)
-                        if archive_path.is_absolute() or ".." in archive_path.parts or "\\\\" in item.filename or ":" in item.filename:
+                        if archive_path.is_absolute() or ".." in archive_path.parts or "\\" in item.filename or ":" in item.filename:
                             raise ValueError("архив содержит небезопасный путь")
                         if len(archive_path.parts) < 2:
                             continue
