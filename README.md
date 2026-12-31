@@ -1,91 +1,58 @@
 # WinLux
 
-**WinLux** is a small Python-based Linux terminal emulator. It simulates a
-terminal and selected Linux-style commands; it is not a virtual machine and
-does not run a real Linux kernel.
-
-## Current version
-
-**0.1.0 — initial prototype**
-
-## Features
-
-| Command | Description |
-|---|---|
-| `help` | Show available commands |
-| `prefetch` | Show the WinLux ASCII logo and system information |
-| `pwd` | Show the current virtual directory |
-| `ls` | List virtual directories |
-| `cd PATH` | Change the virtual directory |
-| `clear` | Clear the terminal |
-| `exit` | Exit WinLux |
+**WinLux** is a Python-based Linux terminal emulator. It simulates a terminal; it is not a virtual machine and never executes host shell commands.
 
 ## Run
 
-Python 3.10 or newer is recommended. No third-party packages are required.
+Python 3.10+; no third-party packages required.
 
 ```bash
 python main.py
 ```
 
-## Example
+Or run the package directly:
 
-```text
-WinLux Linux 0.1.0
-Type 'help' to get started.
-
-user@winlux:~$ prefetch
-
-       .--.
-      |o_o |
-      |:_/ |       WINLUX
-     //   \\       Linux Terminal Emulator
-    (|     | )
-   /'\\_   _/`\\
-   \\___)=(___/
-
-OS:              WinLux Linux 0.1.0
-Host OS:         Windows 10
-Hostname:        DESKTOP
-Architecture:    AMD64
-Python:          3.x
-CPU threads:     ...
-Terminal user:   user
-Virtual folder:  /home/user
-Local folder:    <folder containing main.py>
+```bash
+python -m winlux.app
 ```
 
-The host OS, hostname, architecture, Python version, CPU thread count, and
-project folder are informational values collected by Python. They do not give
-terminal commands access to the host filesystem.
+## Commands
 
-## Isolation
+| Command | Description |
+|---|---|
+| `help` | Show available commands |
+| `prefetch` | Show logo and system information |
+| `pwd` | Show the current virtual directory |
+| `ls` | List virtual files and directories |
+| `cd PATH` | Change virtual directory |
+| `clear` | Clear the terminal |
+| `exit` | Exit WinLux |
 
-WinLux does not invoke CMD, PowerShell, Bash, or another shell. It does not
-use `os.system` or `subprocess`. Unknown commands are rejected instead of
-being passed to Windows.
-
-The virtual directory tree is currently stored in memory and resets when
-WinLux exits. `cd` and `ls` only work with this virtual tree. The displayed
-local folder is informational; it is not the emulator's virtual filesystem.
-
-## Project layout
+## Project structure
 
 ```text
 WinLux/
-├── main.py
-├── README.md
-└── .gitignore
+├── main.py                 # Compatibility launcher
+├── winlux/
+│   ├── __init__.py
+│   ├── app.py              # Application entry point
+│   ├── config.py           # Version and terminal settings
+│   ├── terminal.py         # Command interpreter and prompt
+│   └── virtual_fs.py       # Virtual filesystem access
+└── .env/                   # Created automatically on first launch
+    └── root/               # Virtual Linux root directory
+        ├── home/user/
+        ├── bin/
+        ├── etc/
+        ├── tmp/
+        └── usr/
 ```
 
-## Planned
+`.env/` is runtime data and is intentionally excluded from Git. WinLux creates it automatically. Virtual files are stored there, not in the real Windows folders represented by virtual paths. The virtual filesystem persists between launches.
 
-- Virtual files: `mkdir`, `touch`, `cat`, `rm`
-- Virtual users and root mode
-- Simulated Linux permissions
-- Simulated package manager
-- Simulated processes and system utilities
-- Persistent virtual filesystem
+## Isolation
+
+WinLux does not invoke CMD, PowerShell, Bash, `os.system`, or `subprocess`. Unknown commands are rejected. Virtual paths are resolved under `.env/root`; path traversal outside that directory is blocked.
 
 ## License
 
