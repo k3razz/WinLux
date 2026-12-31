@@ -223,7 +223,7 @@ class VirtualTerminal:
             if params[1] == "all":
                 for name in available:
                     state = self.addons_state.get(name, {})
-                    status = "installed" if isinstance(state, dict) else "available"
+                    status = "installed" if name in self.addons_state else "available"
                     print(f"{name} [{status}]")
             else:
                 for name, state in sorted(self.addons_state.items()):
