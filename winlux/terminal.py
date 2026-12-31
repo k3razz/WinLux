@@ -1,6 +1,7 @@
 """Command interpreter for the WinLux virtual terminal."""
 
 import io
+import json
 import os
 import re
 import shutil
@@ -8,7 +9,11 @@ import time
 from contextlib import redirect_stdout
 from datetime import datetime
 from fnmatch import fnmatchcase
-from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+import zipfile
+from pathlib import Path, PurePosixPath
 
 from .config import (
     CPU, DISTRO, GPU, HOSTNAME, KERNEL, PACKAGES, RAM_TOTAL_MIB,
@@ -25,20 +30,17 @@ BLUE = "\033[1;34m"
 MAGENTA = "\033[1;35m"
 WHITE = "\033[1;37m"
 
-LOGO = [
-    "             " + CYAN + ".-========-." + RESET,
-    "           " + CYAN + " .'  .----.  '." + RESET,
-    "          " + CYAN + "/   .' " + BLUE + "____" + CYAN + " '.   \\" + RESET,
-    "         " + CYAN + "|   /  " + BLUE + "/ __ \\" + CYAN + "  \\   |" + RESET,
-    "         " + CYAN + "|  |  " + BLUE + "| |  | |" + CYAN + "  |  |" + RESET,
-    "         " + CYAN + "|  |  " + BLUE + "| |__| |" + CYAN + "  |  |" + RESET,
-    "         " + CYAN + "|   \\  " + BLUE + "\\____/" + CYAN + "  /   |" + RESET,
-    "          " + CYAN + "\\   '------'   /" + RESET,
-    "           " + CYAN + "'.          .'" + RESET,
-    "             " + CYAN + "'-======-'" + RESET,
-    "",
-    "              " + WHITE + "W I N L U X" + RESET,
-]
+LOGO_ART = """                     ▄▄▄▀▀▀█
+                      █   █ 
+  ▀▄▄▄  █▄▀   ▄▄▄▀    █ ░ █ 
+ ██▓██  █▓██  ██▓██   █░▒░█ 
+█▓▒▓     ▓▒▓█   ▓▒▓█  █▒▓▒█ 
+█▒░▒▓   ▓▒░▒█  ▓▒░▒█  █▓█▓░ 
+█░ ░▓   ▓░ ░█  ▓░ ░█  █ ░ ▒ 
+ █ ░▒▄ ▄▒░ ██▄▄▒░ █   █░▒░▓ 
+  ▀▄▄▄▄▄▄▄▀ ▀▄▄▄▄▀    █▀▀▀  
+                     ▀▀     """
+LOGO = [CYAN + line + RESET for line in LOGO_ART.splitlines()]
 
 HOME = "/home/user"
 ANSI = re.compile(r"\033\[[0-9;]*[A-Za-z]")
@@ -49,6 +51,7 @@ HELP_PAGES = [
         ("help [N|КОМАНДА]", "страница справки или описание команды"),
         ("man КОМАНДА", "описание команды"),
         ("prefetch, neofetch", "логотип и информация о системе"),
+        ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("whoami", "имя пользователя"),
         ("hostname", "имя компьютера"),
         ("uname [-a]", "информация о ядре"),
@@ -233,6 +236,83 @@ class VirtualTerminal:
         except ValueError as error:
             print(f"{command}: {error}")
 
+    def gh_get(self, repository: str) -> None:
+        """Download a public GitHub repository into the virtual filesystem."""
+        parts = repository.split("/")
+        if len(parts) != 2 or any(
+            not part or part in (".", "..") or not re.fullmatch(r"[A-Za-z0-9_.-]+", part)
+            for part in parts
+        ):
+            raise ValueError("формат: gh get USER/REPO")
+
+        owner, name = parts
+        request = Request(
+            f"https://api.github.com/repos/{owner}/{name}",
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "WinLux-terminal"},
+        )
+        try:
+            with urlopen(request, timeout=20) as response:
+                metadata = json.loads(response.read().decode("utf-8"))
+            branch = metadata.get("default_branch")
+            if not branch:
+                raise ValueError("у репозитория не найдена основная ветка")
+
+            archive_url = (
+                f"https://codeload.github.com/{owner}/{name}/zip/refs/heads/"
+                f"{quote(branch, safe='')}"
+            )
+            with urlopen(Request(archive_url, headers={"User-Agent": "WinLux-terminal"}), timeout=60) as response:
+                archive_data = response.read(100 * 1024 * 1024 + 1)
+            if len(archive_data) > 100 * 1024 * 1024:
+                raise ValueError("архив больше допустимых 100 MiB")
+
+            destination = self.path(f"/usr/git/{owner}/{name}")
+            if destination.exists():
+                raise ValueError(f"/usr/git/{owner}/{name}: папка уже существует")
+
+            written = 0
+            with zipfile.ZipFile(io.BytesIO(archive_data)) as archive:
+                entries = archive.infolist()
+                if len(entries) > 5000:
+                    raise ValueError("в архиве больше 5000 элементов")
+                files = [item for item in entries if not item.is_dir()]
+                if sum(item.file_size for item in files) > 250 * 1024 * 1024:
+                    raise ValueError("распакованный архив больше допустимых 250 MiB")
+
+                destination.mkdir(parents=True, exist_ok=False)
+                for item in entries:
+                    archive_path = PurePosixPath(item.filename)
+                    if archive_path.is_absolute() or ".." in archive_path.parts:
+                        raise ValueError("архив содержит небезопасный путь")
+                    if len(archive_path.parts) < 2:
+                        continue
+                    relative = archive_path.parts[1:]
+                    mode = (item.external_attr >> 16) & 0o170000
+                    if mode == 0o120000:
+                        continue
+                    target = destination.joinpath(*relative).resolve()
+                    if target != destination and destination not in target.parents:
+                        raise ValueError("архив содержит путь за пределами репозитория")
+                    if item.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                        continue
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    with archive.open(item) as source, target.open("wb") as output:
+                        shutil.copyfileobj(source, output)
+                    written += 1
+
+            print(f"Клонирован {owner}/{name}")
+            print(f"Файлов: {written}")
+            print(f"Путь: /usr/git/{owner}/{name}")
+        except HTTPError as error:
+            if error.code == 404:
+                raise ValueError("репозиторий не найден или недоступен (нужен публичный)") from error
+            raise ValueError(f"GitHub вернул HTTP {error.code}") from error
+        except URLError as error:
+            raise ValueError(f"не удалось подключиться к GitHub: {error.reason}") from error
+        except zipfile.BadZipFile as error:
+            raise ValueError("GitHub вернул повреждённый ZIP-архив") from error
+
     def dispatch(self, command: str, params: list[str]) -> None:
         count = 10
         if command in ("head", "tail") and params[:1] == ["-n"]:
@@ -270,6 +350,10 @@ class VirtualTerminal:
         elif command == "history":
             for number, item in enumerate(self.history, 1):
                 print(f"{number:>4}  {item}")
+        elif command == "gh":
+            if len(args) != 2 or args[0] != "get":
+                raise ValueError("формат: gh get USER/REPO")
+            self.gh_get(args[1])
         elif command == "echo": print(" ".join(args))
         elif command == "clear": print("\033[2J\033[H", end="")
         elif command == "exit": self.running = False
