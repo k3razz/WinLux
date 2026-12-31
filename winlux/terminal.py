@@ -690,8 +690,9 @@ class VirtualTerminal:
             headers={"Accept": "application/vnd.github+json", "User-Agent": "WinLux-terminal"},
         )
         try:
-            with self.network_response(request, 20, "Загрузка GitHub") as response:
-                metadata = json.loads(response.read().decode("utf-8"))
+            with self.loading("Загрузка GitHub"):
+                with urlopen(request, timeout=20) as response:
+                    metadata = json.loads(response.read().decode("utf-8"))
             branch = metadata.get("default_branch")
             if not branch:
                 raise ValueError("у репозитория не найдена основная ветка")
@@ -701,8 +702,9 @@ class VirtualTerminal:
                 f"{quote(branch, safe='')}"
             )
             archive_request = Request(archive_url, headers={"User-Agent": "WinLux-terminal"})
-            with self.network_response(archive_request, 60, "Скачивание репозитория") as response:
-                archive_data = response.read(100 * 1024 * 1024 + 1)
+            with self.loading("Скачивание репозитория"):
+                with urlopen(archive_request, timeout=60) as response:
+                    archive_data = response.read(100 * 1024 * 1024 + 1)
             if len(archive_data) > 100 * 1024 * 1024:
                 raise ValueError("архив больше допустимых 100 MiB")
 
