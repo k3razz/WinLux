@@ -34,7 +34,22 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `update`, `api`, `api -save`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
+`help`, `update`, `api`, `api -save`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `edit`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
+
+### Editing files
+
+Use `edit FILE` to open the built-in line editor. It supports:
+
+- `:show` — display the current text with line numbers.
+- `:set N TEXT` — replace line N.
+- `:insert N TEXT` — insert text before line N.
+- `:delete N` — delete line N.
+- `:append TEXT` — add a line to the end.
+- `:w` — save and continue editing.
+- `:wq` — save and exit.
+- `:q!` — exit without saving.
+
+Example: `edit notes.txt`. Files are edited inside WinLux's virtual filesystem.
 
 ## Version updates
 
