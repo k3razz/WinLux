@@ -1,0 +1,7 @@
+#!/usr/bin/env python3
+"""Unix-style executable launcher for WinLux."""
+
+from winlux_core.app import main
+
+if __name__ == "__main__":
+    main()
