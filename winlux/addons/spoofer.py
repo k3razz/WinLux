@@ -44,7 +44,12 @@ def set_setting(settings: dict, key: str, value: str) -> None:
     if key in ("RAM", "GPUvram"):
         settings[key] = _to_mib(value)
     else:
-        model = value.strip()
+        parts = value.split()
+        if parts and parts[0].lower() in ("-nvidia", "-amd", "-intel"):
+            vendor = {"-nvidia": "NVIDIA", "-amd": "AMD", "-intel": "Intel"}[parts.pop(0).lower()]
+            model = vendor + (" " + " ".join(part.lstrip("-") for part in parts) if parts else "")
+        else:
+            model = value.strip()
         if not model or len(model) > 80:
             raise ValueError("название GPU должно содержать от 1 до 80 символов")
         settings[key] = model
