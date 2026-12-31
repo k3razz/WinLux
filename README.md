@@ -34,7 +34,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `update`, `api`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
+`help`, `update`, `api`, `api -save`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
 
 ## Version updates
 
@@ -101,7 +101,7 @@ wget https://example.com/file.zip
 
 ## AI API requests
 
-Run \`api\` to send a chat request to an OpenAI-compatible API such as Groq. WinLux asks for the API URL, key, model, and prompt interactively. You can enter either the API base URL (for example, \`https://api.groq.com/openai/v1\`) or the full \`/chat/completions\` endpoint.
+Run `api` to send a chat request interactively. Save a reusable profile with `api -save URL KEY MODEL -name`; WinLux then asks for a profile name. Send a prompt through that profile with `api -PROFILE_NAME YOUR PROMPT`, for example `api -groq Привет!`. Profiles are stored locally in `.env/api_profiles.json`.
 
 The request uses the standard chat-completions JSON format and a Bearer API key. The key and prompt are not saved in WinLux settings or command history. Keep API keys private and use HTTPS with trusted providers. This command is for OpenAI-compatible chat-completions APIs; providers with a different API format need a separate implementation.
 
