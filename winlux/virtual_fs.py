@@ -7,7 +7,7 @@ class VirtualFileSystem:
     def __init__(self, storage_dir: Path) -> None:
         self.root = storage_dir.resolve() / "root"
         self.root.mkdir(parents=True, exist_ok=True)
-        for directory in ("home/user", "bin", "etc", "tmp", "usr"):
+        for directory in ("home/user", "bin", "etc", "tmp", "usr", "sys"):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
 
     def resolve(self, virtual_path: str, cwd: str) -> Path:
