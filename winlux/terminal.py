@@ -282,7 +282,7 @@ class VirtualTerminal:
                 destination.mkdir(parents=True, exist_ok=False)
                 for item in entries:
                     archive_path = PurePosixPath(item.filename)
-                    if archive_path.is_absolute() or ".." in archive_path.parts:
+                    if archive_path.is_absolute() or ".." in archive_path.parts or "\\" in item.filename or ":" in item.filename:
                         raise ValueError("архив содержит небезопасный путь")
                     if len(archive_path.parts) < 2:
                         continue
