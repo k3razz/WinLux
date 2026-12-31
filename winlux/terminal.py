@@ -8,9 +8,11 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import threading
 import time
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from datetime import datetime
 from fnmatch import fnmatchcase
 from urllib.error import HTTPError, URLError
@@ -155,6 +157,54 @@ class VirtualTerminal:
         self.previous_cwd = HOME
         self.history: list[str] = []
         self.last_status = 0
+
+    @contextmanager
+    def loading(self, message: str):
+        """Show a Braille spinner while a blocking operation is running."""
+        if not getattr(sys.stdout, "isatty", lambda: False)():
+            yield
+            return
+
+        frames = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+        stop = threading.Event()
+
+        def animate() -> None:
+            index = 0
+            while not stop.is_set():
+                try:
+                    sys.stdout.write(f"\r{CYAN}{frames[index % len(frames)]}{RESET} {message}")
+                    sys.stdout.flush()
+                except (OSError, UnicodeError):
+                    return
+                index += 1
+                if stop.wait(0.09):
+                    break
+
+        worker = threading.Thread(target=animate, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            worker.join()
+            sys.stdout.write("\r\033[2K")
+            sys.stdout.flush()
+
+    @contextmanager
+    def network_response(self, request: Request, timeout: int, message: str):
+        """Keep the spinner visible until the response has been read."""
+        with self.loading(message):
+            try:
+                response = urlopen(request, timeout=timeout)
+            except HTTPError as error:
+                response = error
+            with response:
+                yield response
+
+    def clear_screen(self) -> None:
+        """Clear the visible terminal and its scrollback buffer."""
+        sys.stdout.write("\033[2J\033[3J\033[H")
+        sys.stdout.flush()
 
     def prompt(self) -> str:
         shown = "~" if self.cwd == "/home/user" else self.cwd
@@ -540,8 +590,9 @@ class VirtualTerminal:
                 f"https://raw.githubusercontent.com/{owner}/{name}/main/version.txt",
                 headers={"User-Agent": "WinLux-updater"},
             )
-            with urlopen(version_request, timeout=20) as response:
-                remote_version = response.read(128).decode("utf-8").strip()
+            with self.loading("Проверка обновления"):
+                with urlopen(version_request, timeout=20) as response:
+                    remote_version = response.read(128).decode("utf-8").strip()
 
             def parse_version(value: str) -> tuple[int, ...]:
                 if not re.fullmatch(r"\d+(?:\.\d+)*", value):
@@ -558,8 +609,9 @@ class VirtualTerminal:
             print(f"Доступно обновление: {VERSION} -> {remote_version}")
             archive_url = f"https://codeload.github.com/{owner}/{name}/zip/refs/heads/main"
             archive_request = Request(archive_url, headers={"User-Agent": "WinLux-updater"})
-            with urlopen(archive_request, timeout=60) as response:
-                archive_data = response.read(100 * 1024 * 1024 + 1)
+            with self.loading("Скачивание обновления"):
+                with urlopen(archive_request, timeout=60) as response:
+                    archive_data = response.read(100 * 1024 * 1024 + 1)
             if len(archive_data) > 100 * 1024 * 1024:
                 raise ValueError("архив обновления больше 100 MiB")
 
@@ -638,7 +690,7 @@ class VirtualTerminal:
             headers={"Accept": "application/vnd.github+json", "User-Agent": "WinLux-terminal"},
         )
         try:
-            with urlopen(request, timeout=20) as response:
+            with self.network_response(request, 20, "Загрузка GitHub") as response:
                 metadata = json.loads(response.read().decode("utf-8"))
             branch = metadata.get("default_branch")
             if not branch:
@@ -648,7 +700,8 @@ class VirtualTerminal:
                 f"https://codeload.github.com/{owner}/{name}/zip/refs/heads/"
                 f"{quote(branch, safe='')}"
             )
-            with urlopen(Request(archive_url, headers={"User-Agent": "WinLux-terminal"}), timeout=60) as response:
+            archive_request = Request(archive_url, headers={"User-Agent": "WinLux-terminal"})
+            with self.network_response(archive_request, 60, "Скачивание репозитория") as response:
                 archive_data = response.read(100 * 1024 * 1024 + 1)
             if len(archive_data) > 100 * 1024 * 1024:
                 raise ValueError("архив больше допустимых 100 MiB")
@@ -786,13 +839,7 @@ class VirtualTerminal:
             },
         )
         try:
-            try:
-                response = urlopen(request, timeout=60)
-            except HTTPError as error:
-                response = error
-            except URLError as error:
-                raise ValueError(f"ошибка подключения: {error.reason}") from error
-            with response:
+            with self.network_response(request, 60, "AI думает") as response:
                 raw = response.read(1024 * 1024 + 1)
                 if len(raw) > 1024 * 1024:
                     raise ValueError("ответ API превышает 1 MiB")
@@ -849,13 +896,7 @@ class VirtualTerminal:
                      "Content-Type": "text/plain; charset=utf-8"},
         )
         try:
-            try:
-                response = urlopen(request, timeout=15)
-            except HTTPError as error:
-                response = error
-            except URLError as error:
-                raise ValueError(f"ошибка подключения: {error.reason}") from error
-            with response:
+            with self.network_response(request, 15, "HTTP-запрос") as response:
                 status = response.status
                 print(f"HTTP {status} {getattr(response, 'reason', '')}")
                 print(f"URL: {response.geturl()}")
@@ -891,11 +932,7 @@ class VirtualTerminal:
             raise ValueError("нужна ссылка http:// или https://")
         request = Request(url, headers={"User-Agent": "WinLux/0.2"})
         try:
-            try:
-                response = urlopen(request, timeout=20)
-            except HTTPError as error:
-                response = error
-            with response:
+            with self.network_response(request, 20, "Скачивание файла") as response:
                 if response.status < 200 or response.status >= 300:
                     raise ValueError(f"сервер вернул HTTP {response.status}")
                 data = response.read(10 * 1024 * 1024 + 1)
@@ -1065,7 +1102,7 @@ class VirtualTerminal:
         elif command == "false":
             self.last_status = 1
         elif command == "echo": print(" ".join(args))
-        elif command in ("clear", "clr"): print("\033[2J\033[H", end="")
+        elif command in ("clear", "clr"): self.clear_screen()
         elif command in ("q", "quit", "exit"): self.running = False
         elif command == "cd":
             name = args[0] if args else HOME
