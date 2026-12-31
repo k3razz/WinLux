@@ -64,6 +64,7 @@ HELP_PAGES = [
         ("addon install|toggle|remove NAME", "установить, включить/выключить или удалить аддон"),
         ("addon set NAME -list|SETTING VALUE", "просмотр и изменение настроек аддона"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
+        ("apt [КОМАНДА] [ПАКЕТ...]", "интерфейс пакетного менеджера (пока пакеты недоступны)"),
         ("update", "проверить и установить новую версию WinLux"),
         ("api", "запрос к API; api -save URL KEY MODEL -name сохраняет профиль"),
         ("api -ИМЯ ЗАПРОС", "запрос через сохранённый API-профиль"),
@@ -962,6 +963,14 @@ class VirtualTerminal:
                     pass
         return total
 
+    def apt_command(self, params: list[str]) -> None:
+        """Handle apt syntax until a package repository is implemented."""
+        if not params or params == ["--help"] or params == ["-h"]:
+            print("Использование: apt update | install ПАКЕТ | remove ПАКЕТ | search ЗАПРОС | list")
+            print("В WinLux пока нет доступных программ.")
+            return
+        print("В WinLux пока нет доступных программ.")
+
     def dispatch(self, command: str, params: list[str]) -> None:
         count = 10
         if command in ("head", "tail") and params[:1] == ["-n"]:
@@ -1004,6 +1013,7 @@ class VirtualTerminal:
             for number, item in enumerate(self.history, 1):
                 print(f"{number:>4}  {item}")
         elif command == "addon": self.addon_command(args)
+        elif command == "apt": self.apt_command(args)
         elif command == "api": self.api_request(args)
         elif command == "net": self.net_request(args)
         elif command == "curl":
@@ -1026,9 +1036,12 @@ class VirtualTerminal:
         elif command == "run":
             self.run_python(args)
         elif command == "sudo":
-            if len(args) < 2 or args[0] != "run":
-                raise ValueError("доступна команда: sudo run ФАЙЛ.py")
-            self.run_python(args[1:], privileged=True)
+            if len(args) >= 1 and args[0] == "apt":
+                self.apt_command(args[1:])
+            elif len(args) >= 2 and args[0] == "run":
+                self.run_python(args[1:], privileged=True)
+            else:
+                raise ValueError("доступны команды: sudo apt [КОМАНДА], sudo run ФАЙЛ.py")
         elif command == "rename-user":
             if len(args) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", args[0]):
                 raise ValueError("формат: rename-user ИМЯ (1-32 символа: A-Z, a-z, 0-9, _ и -)")
@@ -1086,7 +1099,7 @@ class VirtualTerminal:
                 print(number)
         elif command == "which":
             known = {"ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv",
-                     "grep", "find", "head", "tail", "wc", "net", "addon", "prefetch", "clear"}
+                     "grep", "find", "head", "tail", "wc", "net", "addon", "apt", "prefetch", "clear"}
             for name in args:
                 if name in known:
                     print(f"/bin/{name}")
@@ -1096,7 +1109,7 @@ class VirtualTerminal:
             for name in args:
                 print(f"{name} is a WinLux built-in command" if name in {
                     "ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv",
-                    "grep", "find", "head", "tail", "wc", "net", "addon", "prefetch", "clear",
+                    "grep", "find", "head", "tail", "wc", "net", "addon", "apt", "prefetch", "clear",
                     "clr", "stat", "du", "df", "seq", "sort", "uniq", "rev", "nl", "tac",
                 } else f"{name}: not found")
         elif command == "true":
