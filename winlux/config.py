@@ -1,6 +1,6 @@
 """Virtual system configuration. These values do not read host hardware."""
 
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 DISTRO = "WinLux Linux"
 USERNAME = "linuxuser"
 HOSTNAME = "winlux"
