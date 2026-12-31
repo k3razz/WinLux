@@ -50,7 +50,7 @@ Python 3.10+. No third-party packages.
 
 ## Isolation
 
-WinLux does not invoke CMD, PowerShell, Bash, `os.system`, or `subprocess`. Virtual paths are restricted to `.env/root`.
+WinLux does not invoke CMD, PowerShell, or Bash. The `run` command uses `subprocess` only to start the configured Python interpreter; scripts must be stored inside `.env/root`, but Python itself is not sandboxed from the host operating system.
 
 ## License
 
