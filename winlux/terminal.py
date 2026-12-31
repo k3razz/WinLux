@@ -157,21 +157,24 @@ class VirtualTerminal:
 
     def load_settings(self) -> None:
         """Load persistent user and Python settings from the WinLux data directory."""
+        self.ascii_style = "standard"
         if not self.settings_path.exists():
             return
         try:
             settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
             username = settings.get("username")
             python_executable = settings.get("python_executable")
+            ascii_style = settings.get("ascii_style", "standard")
             if isinstance(username, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", username):
                 self.username = username
             if isinstance(python_executable, str) and python_executable:
                 self.python_executable = python_executable
+            self.ascii_style = ascii_style if ascii_style in ASCII_ARTS else "standard"
         except (OSError, json.JSONDecodeError):
             print(f"{YELLOW}Предупреждение: настройки WinLux не удалось прочитать.{RESET}")
 
     def save_settings(self) -> None:
-        settings = {"username": self.username, "python_executable": self.python_executable}
+        settings = {"username": self.username, "python_executable": self.python_executable, "ascii_style": self.ascii_style}
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
         self.settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
