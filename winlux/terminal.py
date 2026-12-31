@@ -266,9 +266,9 @@ class VirtualTerminal:
             if len(archive_data) > 100 * 1024 * 1024:
                 raise ValueError("архив больше допустимых 100 MiB")
 
-            destination = self.path(f"/usr/git/{owner}/{name}")
+            destination = self.path(f"/home/user/git/{owner}/{name}")
             if destination.exists():
-                raise ValueError(f"/usr/git/{owner}/{name}: папка уже существует")
+                raise ValueError(f"/home/user/git/{owner}/{name}: папка уже существует")
 
             written = 0
             with zipfile.ZipFile(io.BytesIO(archive_data)) as archive:
@@ -303,7 +303,7 @@ class VirtualTerminal:
 
             print(f"Клонирован {owner}/{name}")
             print(f"Файлов: {written}")
-            print(f"Путь: /usr/git/{owner}/{name}")
+            print(f"Путь: /home/user/git/{owner}/{name}")
         except HTTPError as error:
             if error.code == 404:
                 raise ValueError("репозиторий не найден или недоступен (нужен публичный)") from error
