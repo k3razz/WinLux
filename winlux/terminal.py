@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from contextlib import redirect_stdout
 from datetime import datetime
@@ -60,6 +61,7 @@ HELP_PAGES = [
         ("addon install|toggle|remove NAME", "установить, включить/выключить или удалить аддон"),
         ("addon set NAME -list|SETTING VALUE", "просмотр и изменение настроек аддона"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
+        ("update", "проверить и установить новую версию WinLux"),
         ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
         ("run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /usr"),
         ("sudo run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /sys"),
@@ -468,6 +470,102 @@ class VirtualTerminal:
         except ValueError as error:
             print(f"{command}: {error}")
 
+    def update(self, params: list[str]) -> None:
+        """Check version.txt and install a newer public GitHub version."""
+        if params:
+            raise ValueError("формат: update")
+
+        owner, name = "k3razz", "WinLux"
+        base_url = f"https://github.com/{owner}/{name}"
+        headers = {"User-Agent": "WinLux-updater", "Accept": "application/vnd.github+json"}
+        try:
+            version_request = Request(
+                f"https://raw.githubusercontent.com/{owner}/{name}/main/version.txt",
+                headers={"User-Agent": "WinLux-updater"},
+            )
+            with urlopen(version_request, timeout=20) as response:
+                remote_version = response.read(128).decode("utf-8").strip()
+
+            def parse_version(value: str) -> tuple[int, ...]:
+                if not re.fullmatch(r"\\d+(?:\\.\\d+)*", value):
+                    raise ValueError(f"некорректный формат версии: {value!r}")
+                return tuple(int(part) for part in value.split("."))
+
+            remote_parts = parse_version(remote_version)
+            current_parts = parse_version(VERSION)
+            width = max(len(remote_parts), len(current_parts))
+            if remote_parts + (0,) * (width - len(remote_parts)) <= current_parts + (0,) * (width - len(current_parts)):
+                print(f"WinLux {VERSION}: обновление не требуется (последняя версия {remote_version}).")
+                return
+
+            print(f"Доступно обновление: {VERSION} -> {remote_version}")
+            archive_url = f"https://codeload.github.com/{owner}/{name}/zip/refs/heads/main"
+            archive_request = Request(archive_url, headers=headers)
+            with urlopen(archive_request, timeout=60) as response:
+                archive_data = response.read(100 * 1024 * 1024 + 1)
+            if len(archive_data) > 100 * 1024 * 1024:
+                raise ValueError("архив обновления больше 100 MiB")
+
+            with tempfile.TemporaryDirectory(prefix="winlux-update-", dir=str(self.project_dir.parent)) as temp_name:
+                staging = Path(temp_name)
+                with zipfile.ZipFile(io.BytesIO(archive_data)) as archive:
+                    entries = archive.infolist()
+                    if len(entries) > 5000:
+                        raise ValueError("в архиве больше 5000 элементов")
+                    files = [item for item in entries if not item.is_dir()]
+                    if sum(item.file_size for item in files) > 250 * 1024 * 1024:
+                        raise ValueError("распакованный архив больше 250 MiB")
+
+                    roots = {PurePosixPath(item.filename).parts[0] for item in entries if PurePosixPath(item.filename).parts}
+                    if len(roots) != 1:
+                        raise ValueError("неожиданная структура архива GitHub")
+                    extracted = staging / "source"
+                    extracted.mkdir()
+                    for item in entries:
+                        archive_path = PurePosixPath(item.filename)
+                        if archive_path.is_absolute() or ".." in archive_path.parts or "\\\\" in item.filename or ":" in item.filename:
+                            raise ValueError("архив содержит небезопасный путь")
+                        if len(archive_path.parts) < 2:
+                            continue
+                        relative = Path(*archive_path.parts[1:])
+                        if relative.parts[0] in {".env", ".git", "__pycache__"} or relative.suffix == ".pyc":
+                            continue
+                        mode = (item.external_attr >> 16) & 0o170000
+                        if mode == 0o120000:
+                            continue
+                        target = extracted / relative
+                        if item.is_dir():
+                            target.mkdir(parents=True, exist_ok=True)
+                            continue
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        with archive.open(item) as source, target.open("wb") as output:
+                            shutil.copyfileobj(source, output)
+
+                staged_version = extracted / "version.txt"
+                if not staged_version.is_file() or staged_version.read_text(encoding="utf-8").strip() != remote_version:
+                    raise ValueError("версия в архиве не совпадает с version.txt")
+
+                for source in extracted.rglob("*"):
+                    if source.is_dir():
+                        continue
+                    relative = source.relative_to(extracted)
+                    destination = self.project_dir / relative
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, destination)
+
+            print(f"Обновление до WinLux {remote_version} установлено.")
+            print("Перезапустите WinLux, чтобы загрузить новую версию.")
+        except HTTPError as error:
+            if error.code == 404:
+                raise ValueError("version.txt не найден или репозиторий недоступен") from error
+            raise ValueError(f"GitHub вернул HTTP {error.code}") from error
+        except URLError as error:
+            raise ValueError(f"не удалось подключиться к GitHub: {error.reason}") from error
+        except zipfile.BadZipFile as error:
+            raise ValueError("GitHub вернул повреждённый ZIP-архив") from error
+        except (OSError, UnicodeError) as error:
+            raise ValueError(f"ошибка установки обновления: {error}") from error
+
     def gh_get(self, repository: str) -> None:
         """Download a public GitHub repository into the virtual filesystem."""
         parts = repository.split("/")
@@ -696,6 +794,7 @@ class VirtualTerminal:
             else:
                 raise ValueError("формат: curl [-I] URL")
         elif command == "wget": self.wget_download(args)
+        elif command == "update": self.update(args)
         elif command == "gh":
             if len(args) != 2 or args[0] != "get":
                 raise ValueError("формат: gh get USER/REPO")
