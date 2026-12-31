@@ -2,15 +2,30 @@
 
 Python-based Linux terminal emulator. It simulates commands in its own virtual filesystem and does not execute host shell commands.
 
-## Run
+## Install and run
 
-Linux/macOS:
+### Linux / macOS
 
 ```bash
+git clone https://github.com/k3razz/WinLux.git
+cd WinLux
+chmod +x run
 ./run
 ```
 
-If executable permissions were lost, run `chmod +x run` once. You can also use `python3 main.py`.
+Or launch directly with `python3 main.py`.
+
+### Windows PowerShell
+
+Install Python 3.10+ first, then run:
+
+```powershell
+git clone https://github.com/k3razz/WinLux.git
+Set-Location WinLux
+py main.py
+```
+
+If the Python launcher is unavailable, use `python main.py`.
 
 ## Structure
 
@@ -50,6 +65,11 @@ Use `edit FILE` to open the built-in line editor. It supports:
 - `:q!` — exit without saving.
 
 Example: `edit notes.txt`. Files are edited inside WinLux's virtual filesystem.
+
+## Terminal display
+
+- `clear` and `clr` clear the screen and terminal scrollback instead of pushing old output down.
+- Network requests, downloads, repository cloning, updates, and AI API requests show an animated Braille-dot spinner while waiting.
 
 ## Version updates
 
