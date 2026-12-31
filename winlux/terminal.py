@@ -43,6 +43,9 @@ LOGO_ART = """                     ▄▄▄▀▀▀█
                      ▀▀     """
 LOGO = [CYAN + line + RESET for line in LOGO_ART.splitlines()]
 
+ASCII_ARTS = {"standard": LOGO_ART, "tmplr": "┓ ┏┓\n┃┃┃┃\n┗┻┛┗┛", "shadow": "██╗    ██╗██╗\n██║    ██║██║\n██║ █╗ ██║██║\n██║███╗██║██║\n╚███╔███╔╝███████╗\n ╚══╝╚══╝ ╚══════╝", "calvin": "╦ ╦╦\n║║║║\n╚╩╝╩═╝", "classy": "  ▄▄▄             ▄▄▄\n █▀██  ██  ██▀▀  ▀██▀\n   ██  ██  ██     ██\n   ██  ██  ██     ██\n   ██▄ ██▄ ██     ██\n   ▀████▀███▀    ████████", "future": "╻ ╻╻\n┃╻┃┃\n┗┻┛┗━╸", "terrace": "░██       ░██ ░██\n░██       ░██ ░██\n░██  ░██  ░██ ░██\n░██ ░████ ░██ ░██\n░██░██ ░██░██ ░██\n░████   ░████ ░██\n░███     ░███ ░██████████"}
+ASCII_NAMES = tuple(ASCII_ARTS)
+
 HOME = "/home/user"
 ANSI = re.compile(r"\033\[[0-9;]*[A-Za-z]")
 TOKEN = re.compile(r"""\s*(?:(>>|>)|((?:"[^"]*"|'[^']*'|[^\s>"'])+))""")
