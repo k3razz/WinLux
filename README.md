@@ -23,7 +23,9 @@ WinLux/
 │   ├── main.py         # application entry point
 │   ├── config.py       # settings and version
 │   ├── terminal.py     # command interpreter
-│   └── virtual_fs.py   # virtual filesystem
+│   ├── virtual_fs.py   # virtual filesystem
+│   └── addons/         # optional Python addons
+│       └── spoofer.py  # WinLux-only hardware display overrides
 └── .env/               # created automatically at runtime
     └── root/           # simulated Linux filesystem
 ```
