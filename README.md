@@ -34,7 +34,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `exit`.
+`help`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
 
 ## Prefetch ASCII themes
 
@@ -72,6 +72,27 @@ addon set spoofer GPUvram 2GB
 ```
 
 RAM and GPUvram accept B, KB, MB, GB, or TB units. The GPUmodel vendor flags include `-nvidia`, `-amd`, and `-intel`.
+
+
+## HTTP requests
+
+WinLux can make HTTP requests using Python's standard library:
+
+```text
+net status https://example.com
+net GET https://example.com
+net POST https://example.com/api "hello"
+```
+
+- `net status URL` sends a HEAD request and displays the HTTP status and response headers.
+- `net GET URL` downloads and displays a text response.
+- `net POST URL BODY` sends the supplied text as the request body.
+- Only `http://` and `https://` URLs are accepted. Requests time out after 15 seconds; response output is limited to 1 MiB.
+- HTTP requests access the real network from the computer running WinLux. Do not send passwords, tokens, or private data to untrusted URLs.
+
+## Additional Linux-style commands
+
+Implemented virtual commands include `clr` (same as `clear`), `stat`, `du`, `df`, `basename`, `dirname`, `sort`, `uniq`, `rev`, `nl`, `tac`, `seq`, `id`, `groups`, `which`, `type`, `true`, and `false`. These operate on WinLux's virtual filesystem or simulated user/system data; they are not full replacements for every Linux utility.
 
 ## Python execution
 
