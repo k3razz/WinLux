@@ -1,58 +1,46 @@
 # WinLux
 
-**WinLux** is a Python-based Linux terminal emulator. It simulates a terminal; it is not a virtual machine and never executes host shell commands.
+Python-based Linux terminal emulator. It simulates commands in its own virtual filesystem and does not execute host shell commands.
 
-## Run on Linux / macOS
+## Run
 
-```bash
-./winlux
-```
-
-The `winlux` launcher is stored with executable permissions in Git. If permissions were not preserved after downloading the files as an archive, run `chmod +x winlux` once.
-
-You can also start it with Python:
+Linux/macOS:
 
 ```bash
-python3 main.py
+./run
 ```
 
-## Commands
+If executable permissions were lost, run `chmod +x run` once. You can also use `python3 main.py`.
 
-| Command | Description |
-|---|---|
-| `help` | Show available commands |
-| `prefetch` | Show logo and system information |
-| `pwd` | Show the current virtual directory |
-| `ls` | List virtual files and directories |
-| `cd PATH` | Change virtual directory |
-| `clear` | Clear the terminal |
-| `exit` | Exit WinLux |
-
-## Project structure
+## Structure
 
 ```text
 WinLux/
-├── winlux                 # Executable launcher: ./winlux
-├── main.py                # Python launcher
-├── winlux_core/
+├── run                 # executable launcher
+├── main.py             # root launcher
+├── winlux/
 │   ├── __init__.py
-│   ├── app.py             # Application entry point
-│   ├── config.py          # Version and terminal settings
-│   ├── terminal.py        # Command interpreter and prompt
-│   └── virtual_fs.py      # Virtual filesystem
-└── .env/                  # Created automatically on first launch
-    └── root/              # Virtual Linux root directory
+│   ├── main.py         # application entry point
+│   ├── config.py       # settings and version
+│   ├── terminal.py     # command interpreter
+│   └── virtual_fs.py   # virtual filesystem
+└── .env/               # created automatically at runtime
+    └── root/           # simulated Linux filesystem
 ```
 
-`.env/` is runtime data and is intentionally excluded from Git. WinLux creates it automatically. Virtual files are stored there, and the virtual filesystem persists between launches.
+The `.env/` directory is generated automatically and excluded from Git. Virtual data persists between launches.
 
-## Isolation
+## Commands
 
-WinLux does not invoke CMD, PowerShell, Bash, `os.system`, or `subprocess`. Unknown commands are rejected. Virtual paths are resolved under `.env/root`; path traversal outside that directory is blocked.
+`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `clear`, `exit`.
 
 ## Requirements
 
-Python 3.10 or newer. No third-party packages required.
+Python 3.10+. No third-party packages.
+
+## Isolation
+
+WinLux does not invoke CMD, PowerShell, Bash, `os.system`, or `subprocess`. Virtual paths are restricted to `.env/root`.
 
 ## License
 
