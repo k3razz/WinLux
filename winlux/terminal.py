@@ -1,6 +1,7 @@
 """Command interpreter for the WinLux virtual terminal."""
 
 import io
+import importlib.util
 import json
 import os
 import re
@@ -55,6 +56,9 @@ HELP_PAGES = [
         ("help [N|КОМАНДА]", "страница справки или описание команды"),
         ("man КОМАНДА", "описание команды"),
         ("prefetch [ -set ascii | -list ascii ]", "настройка ASCII-логотипа и информация о системе"),
+        ("addon -list all|installed", "список доступных и установленных аддонов"),
+        ("addon install|toggle|remove NAME", "установить, включить/выключить или удалить аддон"),
+        ("addon set NAME -list|SETTING VALUE", "просмотр и изменение настроек аддона"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
         ("run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /usr"),
@@ -119,6 +123,10 @@ class VirtualTerminal:
         self.cwd = "/home/user"
         self.fs = VirtualFileSystem(project_dir / ".env")
         self.settings_path = project_dir / ".env" / "settings.json"
+        self.addons_dir = project_dir / "winlux" / "addons"
+        self.addons_dir.mkdir(parents=True, exist_ok=True)
+        self.addons_state_path = project_dir / ".env" / "addons.json"
+        self.addons_state = self.load_addons_state()
         self.python_executable: str | None = None
         self.load_settings()
         (self.fs.root / "usr").mkdir(parents=True, exist_ok=True)
@@ -177,6 +185,114 @@ class VirtualTerminal:
         settings = {"username": self.username, "python_executable": self.python_executable, "ascii_style": self.ascii_style}
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
         self.settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def load_addons_state(self) -> dict:
+        if not self.addons_state_path.exists():
+            return {}
+        try:
+            data = json.loads(self.addons_state_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            print(f"{YELLOW}Предупреждение: настройки аддонов не удалось прочитать.{RESET}")
+            return {}
+
+    def save_addons_state(self) -> None:
+        self.addons_state_path.parent.mkdir(parents=True, exist_ok=True)
+        self.addons_state_path.write_text(json.dumps(self.addons_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def addon_module(self, name: str):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name):
+            raise ValueError("некорректное имя аддона")
+        path = self.addons_dir / f"{name}.py"
+        if not path.is_file():
+            raise ValueError(f"аддон '{name}' не найден в winlux/addons/")
+        spec = importlib.util.spec_from_file_location(f"winlux_addon_{name}", path)
+        if spec is None or spec.loader is None:
+            raise ValueError(f"не удалось загрузить аддон '{name}'")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def addon_command(self, params: list[str]) -> None:
+        if not params:
+            raise ValueError("формат: addon -list all|installed")
+        if params[0] == "-list":
+            if len(params) != 2 or params[1] not in ("all", "installed"):
+                raise ValueError("формат: addon -list all|installed")
+            available = sorted(path.stem for path in self.addons_dir.glob("*.py") if path.is_file() and not path.name.startswith("_"))
+            if params[1] == "all":
+                for name in available:
+                    state = self.addons_state.get(name, {})
+                    status = "installed" if isinstance(state, dict) else "available"
+                    print(f"{name} [{status}]")
+            else:
+                for name, state in sorted(self.addons_state.items()):
+                    if isinstance(state, dict):
+                        print(f"{name} [{'enabled' if state.get('enabled') else 'disabled'}]")
+            return
+
+        action = params[0]
+        if action in ("install", "toggle", "remove"):
+            if len(params) != 2:
+                raise ValueError(f"формат: addon {action} NAME")
+            name = params[1]
+            self.addon_module(name)
+            if action == "install":
+                if name in self.addons_state:
+                    raise ValueError(f"аддон '{name}' уже установлен")
+                self.addons_state[name] = {"enabled": False, "settings": {}}
+                self.save_addons_state()
+                print(f"Аддон '{name}' установлен. Включите: addon toggle {name}")
+            elif action == "toggle":
+                if name not in self.addons_state:
+                    raise ValueError(f"аддон '{name}' не установлен")
+                self.addons_state[name]["enabled"] = not self.addons_state[name].get("enabled", False)
+                self.save_addons_state()
+                state = "включён" if self.addons_state[name]["enabled"] else "выключен"
+                print(f"Аддон '{name}' {state}")
+            else:
+                if name not in self.addons_state:
+                    raise ValueError(f"аддон '{name}' не установлен")
+                del self.addons_state[name]
+                self.save_addons_state()
+                print(f"Аддон '{name}' удалён из WinLux")
+            return
+
+        if action == "set":
+            if len(params) < 3:
+                raise ValueError("формат: addon set NAME -list|SETTING VALUE")
+            name = params[1]
+            state = self.addons_state.get(name)
+            if not isinstance(state, dict):
+                raise ValueError(f"аддон '{name}' не установлен")
+            module = self.addon_module(name)
+            if params[2] == "-list":
+                if len(params) != 3:
+                    raise ValueError("формат: addon set NAME -list")
+                for key, details in getattr(module, "SETTINGS", {}).items():
+                    print(f"~ {key} - {details.get('description', '')}, example: {details.get('example', '')}")
+                return
+            if len(params) < 4:
+                raise ValueError("укажите значение настройки")
+            setter = getattr(module, "set_setting", None)
+            if not callable(setter):
+                raise ValueError(f"аддон '{name}' не поддерживает настройки")
+            setter(state.setdefault("settings", {}), params[2], " ".join(params[3:]))
+            self.save_addons_state()
+            print(f"{name}: {params[2]} обновлено")
+
+    def addon_overrides(self) -> dict:
+        overrides = {}
+        for name, state in self.addons_state.items():
+            if not isinstance(state, dict) or not state.get("enabled"):
+                continue
+            module = self.addon_module(name)
+            getter = getattr(module, "get_overrides", None)
+            if callable(getter):
+                result = getter(state.get("settings", {}))
+                if isinstance(result, dict):
+                    overrides.update(result)
+        return overrides
 
     def py_init(self, path: str | None = None) -> None:
         """Configure the host Python executable used by the run command."""
@@ -250,6 +366,10 @@ class VirtualTerminal:
             return
         if params:
             raise ValueError("формат: prefetch [-list ascii | -set ascii [НАЗВАНИЕ]]")
+        overrides = self.addon_overrides()
+        ram_total = overrides.get("ram_total_mib", RAM_TOTAL_MIB)
+        gpu_model = overrides.get("gpu_model", GPU)
+        gpu_vram = overrides.get("gpu_vram_mib")
         logo = [CYAN + line + RESET for line in ASCII_ARTS[self.ascii_style].splitlines()]
         info = [
             f"{RED}{self.username}@{self.hostname}{RESET}",
@@ -264,8 +384,8 @@ class VirtualTerminal:
             f"{RED}WM:{RESET}          WinLux WM",
             f"{RED}Theme:{RESET}       {THEME}",
             f"{RED}CPU:{RESET}         {CPU}",
-            f"{RED}GPU:{RESET}         {GPU}",
-            f"{RED}RAM:{RESET}         {RAM_USED_MIB}MiB / {RAM_TOTAL_MIB}MiB (virtual)",
+            f"{RED}GPU:{RESET}         {gpu_model}" + (f" ({gpu_vram / 1024:g}GiB VRAM)" if gpu_vram else ""),
+            f"{RED}RAM:{RESET}         {min(RAM_USED_MIB, ram_total)}MiB / {ram_total}MiB (virtual)",
         ]
         palette = (RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE)
         info += ["", "".join(c.replace("[1;3", "[4") + "   " for c in palette) + RESET]
@@ -444,11 +564,14 @@ class VirtualTerminal:
         elif command == "date": print(datetime.now().strftime("%d.%m.%Y %H:%M:%S"))
         elif command == "uptime": print(self.uptime())
         elif command == "free":
-            print(f"всего {RAM_TOTAL_MIB}MiB, занято {RAM_USED_MIB}MiB, "
-                  f"свободно {RAM_TOTAL_MIB - RAM_USED_MIB}MiB (виртуально)")
+            ram_total = self.addon_overrides().get("ram_total_mib", RAM_TOTAL_MIB)
+            ram_used = min(RAM_USED_MIB, ram_total)
+            print(f"всего {ram_total}MiB, занято {ram_used}MiB, "
+                  f"свободно {ram_total - ram_used}MiB (виртуально)")
         elif command == "history":
             for number, item in enumerate(self.history, 1):
                 print(f"{number:>4}  {item}")
+        elif command == "addon": self.addon_command(args)
         elif command == "gh":
             if len(args) != 2 or args[0] != "get":
                 raise ValueError("формат: gh get USER/REPO")
