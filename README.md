@@ -34,7 +34,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
+`help`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
 
 ## Prefetch ASCII themes
 
@@ -82,11 +82,16 @@ WinLux can make HTTP requests using Python's standard library:
 net status https://example.com
 net GET https://example.com
 net POST https://example.com/api "hello"
+curl https://example.com
+curl -I https://example.com
+wget https://example.com/file.zip
 ```
 
 - `net status URL` sends a HEAD request and displays the HTTP status and response headers.
 - `net GET URL` downloads and displays a text response.
 - `net POST URL BODY` sends the supplied text as the request body.
+- `curl URL` is a shortcut for GET; `curl -I URL` checks headers/status.
+- `wget URL [FILE]` saves a download into the virtual filesystem (10 MiB limit).
 - Only `http://` and `https://` URLs are accepted. Requests time out after 15 seconds; response output is limited to 1 MiB.
 - HTTP requests access the real network from the computer running WinLux. Do not send passwords, tokens, or private data to untrusted URLs.
 
