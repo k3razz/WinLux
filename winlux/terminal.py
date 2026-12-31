@@ -100,6 +100,7 @@ HELP_PAGES = [
         ("rmdir ПАПКА...", "удалить пустую папку"),
         ("touch ФАЙЛ...", "создать файл или обновить время"),
         ("cat ФАЙЛ...", "показать содержимое"),
+        ("edit ФАЙЛ", "редактировать строки файла (:wq — сохранить и выйти)"),
         ("head [-n N] ФАЙЛ", "первые строки"),
         ("tail [-n N] ФАЙЛ", "последние строки"),
         ("wc ФАЙЛ...", "строки, слова, байты"),
@@ -430,6 +431,61 @@ class VirtualTerminal:
         if not target.exists():
             raise ValueError(f"{name}: нет такого файла")
         return target.read_text(encoding="utf-8", errors="replace")
+
+    def edit_file(self, name: str) -> None:
+        """Open a simple line-based editor for a file in the virtual filesystem."""
+        target = self.path(name)
+        if target.exists() and target.is_dir():
+            raise ValueError(f"{name}: это папка")
+        lines = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+        print(f"Редактор: {self.fs.virtual_path(target)}")
+        print("Команды: :show, :set N ТЕКСТ, :insert N ТЕКСТ, :delete N, :append ТЕКСТ, :w, :wq, :q!")
+        print("Текущий текст:")
+        for number, line in enumerate(lines, 1):
+            print(f"{number:>4} | {line}")
+        while True:
+            try:
+                command = input("edit> ")
+            except (EOFError, KeyboardInterrupt):
+                print("\nИзменения не сохранены.")
+                return
+            if command == ":show":
+                for number, line in enumerate(lines, 1):
+                    print(f"{number:>4} | {line}")
+            elif command.startswith(":set "):
+                parts = command.split(" ", 2)
+                if len(parts) != 3 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= len(lines):
+                    print("Формат: :set N ТЕКСТ (номер существующей строки)")
+                    continue
+                lines[int(parts[1]) - 1] = parts[2]
+            elif command.startswith(":insert "):
+                parts = command.split(" ", 2)
+                if len(parts) != 3 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= len(lines) + 1:
+                    print("Формат: :insert N ТЕКСТ (вставка перед строкой N)")
+                    continue
+                lines.insert(int(parts[1]) - 1, parts[2])
+            elif command.startswith(":delete "):
+                parts = command.split()
+                if len(parts) != 2 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= len(lines):
+                    print("Формат: :delete N")
+                    continue
+                del lines[int(parts[1]) - 1]
+            elif command.startswith(":append "):
+                lines.append(command[len(":append "):])
+            elif command == ":w":
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("\\n".join(lines) + ("\\n" if lines else ""), encoding="utf-8")
+                print("Файл сохранён.")
+            elif command == ":wq":
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text("\\n".join(lines) + ("\\n" if lines else ""), encoding="utf-8")
+                print("Файл сохранён.")
+                return
+            elif command == ":q!":
+                print("Изменения отменены.")
+                return
+            else:
+                print("Неизвестная команда. Используйте :show, :set, :insert, :delete, :append, :w, :wq или :q!")
 
     def protect(self, target: Path, name: str) -> None:
         """Refuse to remove or move the root, or the folder we are standing in."""
@@ -1104,6 +1160,10 @@ class VirtualTerminal:
                 shutil.copytree(source, destination)
             else:
                 raise ValueError("для папки используйте cp -r")
+        elif command == "edit":
+            if len(args) != 1:
+                raise ValueError("формат: edit ФАЙЛ")
+            self.edit_file(args[0])
         elif command == "cat":
             for name in args:
                 text = self.read(name)
