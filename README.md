@@ -34,7 +34,11 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
+`help`, `update`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
+
+## Version updates
+
+Run `update` to compare the installed version with `version.txt` on the GitHub `main` branch. If the remote version is newer, WinLux downloads and installs the repository files while preserving the local `.env` directory and its user data. Restart WinLux after the update.
 
 ## Prefetch ASCII themes
 
