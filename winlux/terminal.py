@@ -477,20 +477,13 @@ class VirtualTerminal:
             raise ValueError("формат: update")
 
         owner, name = "k3razz", "WinLux"
-        headers = {"User-Agent": "WinLux-updater", "Accept": "application/vnd.github+json"}
-        token = os.environ.get("WINLUX_GITHUB_TOKEN")
         try:
             version_request = Request(
-                f"https://api.github.com/repos/{owner}/{name}/contents/version.txt?ref=main",
-                headers=headers,
+                f"https://raw.githubusercontent.com/{owner}/{name}/main/version.txt",
+                headers={"User-Agent": "WinLux-updater"},
             )
-            if token:
-                version_request.add_unredirected_header("Authorization", f"Bearer {token}")
             with urlopen(version_request, timeout=20) as response:
-                version_data = json.loads(response.read().decode("utf-8"))
-            if version_data.get("encoding") != "base64" or not isinstance(version_data.get("content"), str):
-                raise ValueError("GitHub не вернул содержимое version.txt")
-            remote_version = base64.b64decode(version_data["content"]).decode("utf-8").strip()
+                remote_version = response.read(128).decode("utf-8").strip()
 
             def parse_version(value: str) -> tuple[int, ...]:
                 if not re.fullmatch(r"\d+(?:\.\d+)*", value):
@@ -505,12 +498,8 @@ class VirtualTerminal:
                 return
 
             print(f"Доступно обновление: {VERSION} -> {remote_version}")
-            archive_url = f"https://api.github.com/repos/{owner}/{name}/zipball/main"
-            archive_request = Request(archive_url, headers=headers)
-            if token:
-                # Keep the token on the API request only; urllib does not forward
-                # unredirected headers to the signed codeload download URL.
-                archive_request.add_unredirected_header("Authorization", f"Bearer {token}")
+            archive_url = f"https://codeload.github.com/{owner}/{name}/zip/refs/heads/main"
+            archive_request = Request(archive_url, headers={"User-Agent": "WinLux-updater"})
             with urlopen(archive_request, timeout=60) as response:
                 archive_data = response.read(100 * 1024 * 1024 + 1)
             if len(archive_data) > 100 * 1024 * 1024:
