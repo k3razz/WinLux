@@ -63,7 +63,8 @@ HELP_PAGES = [
         ("addon set NAME -list|SETTING VALUE", "просмотр и изменение настроек аддона"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("update", "проверить и установить новую версию WinLux"),
-        ("api", "отправить запрос к OpenAI-совместимому API (например, Groq)"),
+        ("api", "запрос к API; api -save URL KEY MODEL -name сохраняет профиль"),
+        ("api -ИМЯ ЗАПРОС", "запрос через сохранённый API-профиль"),
         ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
         ("run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /usr"),
         ("sudo run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /sys"),
@@ -448,7 +449,7 @@ class VirtualTerminal:
             tokens = tokenize(line)
             if not tokens:
                 return
-            self.history.append(line.strip())
+            self.history.append("api [данные скрыты]" if tokens[0][0] == "api" else line.strip())
             redirect = None
             operators = [i for i, (_, is_op) in enumerate(tokens) if is_op]
             if operators:
@@ -644,26 +645,74 @@ class VirtualTerminal:
             raise ValueError("GitHub вернул повреждённый ZIP-архив") from error
 
     def api_request(self, params: list[str]) -> None:
-        """Send a chat-completions request to an OpenAI-compatible API."""
-        if params:
-            raise ValueError("формат: api (далее следуйте подсказкам)")
+        """Send a chat-completions request or use a saved API profile."""
+        profiles_path = self.project_dir / ".env" / "api_profiles.json"
 
-        print("OpenAI-совместимый API (Groq, OpenAI и другие)")
-        url = input("API URL: ").strip()
-        if not re.match(r"^https?://", url, re.I):
-            raise ValueError("нужна полная ссылка API с http:// или https://")
-        if not url.lower().endswith("/chat/completions"):
-            url = url.rstrip("/") + "/chat/completions"
+        def normalize_url(value: str) -> str:
+            value = value.strip()
+            if not re.match(r"^https?://", value, re.I):
+                raise ValueError("нужна полная ссылка API с http:// или https://")
+            if not value.lower().endswith("/chat/completions"):
+                value = value.rstrip("/") + "/chat/completions"
+            return value
 
-        api_key = input("API key: ").strip()
-        if not api_key:
-            raise ValueError("API-ключ не может быть пустым")
-        model = input("Модель: ").strip()
-        if not model:
-            raise ValueError("название модели не может быть пустым")
-        prompt = input("Запрос: ").strip()
-        if not prompt:
-            raise ValueError("запрос не может быть пустым")
+        def load_profiles() -> dict:
+            if not profiles_path.exists():
+                return {}
+            try:
+                data = json.loads(profiles_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as error:
+                raise ValueError(f"не удалось прочитать API-профили: {error}") from error
+            if not isinstance(data, dict):
+                raise ValueError("файл API-профилей имеет неверный формат")
+            return data
+
+        if params and params[0] == "-save":
+            if len(params) != 5 or params[4] != "-name":
+                raise ValueError("формат: api -save URL KEY MODEL -name")
+            url = normalize_url(params[1])
+            api_key, model = params[2], params[3]
+            if not api_key or not model:
+                raise ValueError("API-ключ и модель не могут быть пустыми")
+            name = input("Имя профиля: ").strip()
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+                raise ValueError("имя профиля: 1-32 символа (A-Z, a-z, 0-9, _ и -)")
+            profiles = load_profiles()
+            profiles[name] = {"url": url, "key": api_key, "model": model}
+            profiles_path.parent.mkdir(parents=True, exist_ok=True)
+            profiles_path.write_text(json.dumps(profiles, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(f"API-профиль '{name}' сохранён.")
+            return
+
+        if params and params[0].startswith("-"):
+            if len(params) < 2:
+                raise ValueError("формат: api -ИМЯ ЗАПРОС")
+            name = params[0][1:]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", name):
+                raise ValueError("некорректное имя API-профиля")
+            profile = load_profiles().get(name)
+            if not isinstance(profile, dict):
+                raise ValueError(f"API-профиль '{name}' не найден")
+            url = normalize_url(str(profile.get("url", "")))
+            api_key = str(profile.get("key", ""))
+            model = str(profile.get("model", ""))
+            prompt = " ".join(params[1:]).strip()
+            if not api_key or not model or not prompt:
+                raise ValueError("в профиле отсутствуют данные или запрос пуст")
+        else:
+            if params:
+                raise ValueError("формат: api | api -save URL KEY MODEL -name | api -ИМЯ ЗАПРОС")
+            print("OpenAI-совместимый API (Groq, OpenAI и другие)")
+            url = normalize_url(input("API URL: "))
+            api_key = input("API key: ").strip()
+            if not api_key:
+                raise ValueError("API-ключ не может быть пустым")
+            model = input("Модель: ").strip()
+            if not model:
+                raise ValueError("название модели не может быть пустым")
+            prompt = input("Запрос: ").strip()
+            if not prompt:
+                raise ValueError("запрос не может быть пустым")
 
         payload = json.dumps({
             "model": model,
@@ -718,7 +767,6 @@ class VirtualTerminal:
                     print(json.dumps(answer, ensure_ascii=False, indent=2))
         except (TimeoutError, OSError) as error:
             raise ValueError(f"не удалось выполнить запрос: {error}") from error
-
     def net_request(self, params: list[str]) -> None:
         if len(params) < 2:
             raise ValueError("формат: net GET|POST|status URL [BODY]")
