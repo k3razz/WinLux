@@ -38,7 +38,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Version updates
 
-Run `update` to compare the installed version with `version.txt` on the GitHub `main` branch. If the remote version is newer, WinLux downloads and installs the repository files while preserving the local `.env` directory and its user data. Restart WinLux after the update.
+Run `update` to compare the installed version with `version.txt` on the GitHub `main` branch. If the remote version is newer, WinLux downloads and installs the repository files while preserving the local `.env` directory and its user data. Restart WinLux after the update. For a private repository, set the `WINLUX_GITHUB_TOKEN` environment variable to a GitHub token with read-only Contents access to `k3razz/WinLux`; public repositories do not need a token.
 
 ## Prefetch ASCII themes
 
