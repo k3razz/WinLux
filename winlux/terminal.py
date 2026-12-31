@@ -79,6 +79,8 @@ HELP_PAGES = [
         ("net GET URL [BODY]", "HTTP GET-запрос и просмотр ответа сайта"),
         ("net POST URL BODY", "HTTP POST-запрос"),
         ("net status URL", "проверить HTTP-статус сайта"),
+        ("curl [-I] URL", "HTTP-запрос (упрощённый curl)"),
+        ("wget URL [ФАЙЛ]", "скачать файл в виртуальную файловую систему"),
         ("stat PATH", "информация о файле или папке"),
         ("du [PATH]", "размер папки или файла"),
         ("df", "сводка виртуальной файловой системы"),
@@ -593,6 +595,34 @@ class VirtualTerminal:
         except (TimeoutError, OSError) as error:
             raise ValueError(f"не удалось выполнить запрос: {error}") from error
 
+    def wget_download(self, params: list[str]) -> None:
+        if not 1 <= len(params) <= 2:
+            raise ValueError("формат: wget URL [ФАЙЛ]")
+        url = params[0]
+        if not re.match(r"^https?://", url, re.I):
+            raise ValueError("нужна ссылка http:// или https://")
+        request = Request(url, headers={"User-Agent": "WinLux/0.2"})
+        try:
+            try:
+                response = urlopen(request, timeout=20)
+            except HTTPError as error:
+                response = error
+            with response:
+                if response.status < 200 or response.status >= 300:
+                    raise ValueError(f"сервер вернул HTTP {response.status}")
+                data = response.read(10 * 1024 * 1024 + 1)
+                if len(data) > 10 * 1024 * 1024:
+                    raise ValueError("файл больше допустимых 10 MiB")
+                filename = params[1] if len(params) == 2 else PurePosixPath(url.split("?", 1)[0].rstrip("/")).name
+                if not filename:
+                    filename = "download.bin"
+                target = self.path(filename)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                print(f"Скачано {len(data)} байт: {self.fs.virtual_path(target)}")
+        except URLError as error:
+            raise ValueError(f"ошибка подключения: {error.reason}") from error
+
     def directory_size(self, target: Path) -> int:
         if target.is_file():
             return target.stat().st_size
@@ -648,6 +678,14 @@ class VirtualTerminal:
                 print(f"{number:>4}  {item}")
         elif command == "addon": self.addon_command(args)
         elif command == "net": self.net_request(args)
+        elif command == "curl":
+            if args[:1] == ["-I"] and len(args) == 2:
+                self.net_request(["status", args[1]])
+            elif len(args) == 1:
+                self.net_request(["GET", args[0]])
+            else:
+                raise ValueError("формат: curl [-I] URL")
+        elif command == "wget": self.wget_download(args)
         elif command == "gh":
             if len(args) != 2 or args[0] != "get":
                 raise ValueError("формат: gh get USER/REPO")
