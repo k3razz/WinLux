@@ -32,7 +32,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `exit`.
+`help`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `exit`.
 
 ## Prefetch ASCII themes
 
@@ -40,6 +40,36 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 - `prefetch -set ascii NAME` selects and saves a logo. Run `prefetch -set ascii` to choose interactively.
 - `prefetch -list ascii` prints every available logo and its name.
 - Available names: `standart`, `tmplr`, `shadow`, `calvin`, `classy`, `future`, `terrace`.
+
+
+## Addons
+
+Addons are Python modules stored in `winlux/addons/NAME.py`. Available commands:
+
+- `addon -list all` — list every addon shipped in the addons folder.
+- `addon -list installed` — list installed addons and their enabled state.
+- `addon install NAME` — install an addon (disabled by default).
+- `addon toggle NAME` — enable or disable an installed addon.
+- `addon remove NAME` — remove it from the installed list; the source file remains in `winlux/addons/`.
+- `addon set NAME -list` — show the addon's settings.
+- `addon set NAME SETTING VALUE` — change a setting.
+
+Installation state and settings are saved in `.env/addons.json`.
+
+### Spoofer addon
+
+`spoofer` changes only the virtual hardware labels and memory values displayed by WinLux. It does not alter Windows, physical hardware, drivers, or information reported to other applications.
+
+```text
+addon install spoofer
+addon toggle spoofer
+addon set spoofer -list
+addon set spoofer RAM 16GB
+addon set spoofer GPUmodel -nvidia -RTX 5090
+addon set spoofer GPUvram 2GB
+```
+
+RAM and GPUvram accept B, KB, MB, GB, or TB units. The GPUmodel vendor flags include `-nvidia`, `-amd`, and `-intel`.
 
 ## Python execution
 
