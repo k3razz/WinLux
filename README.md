@@ -32,7 +32,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `clear`, `exit`.
+`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `clear`, `exit`.
 
 ## Requirements
 
