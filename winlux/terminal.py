@@ -64,7 +64,7 @@ HELP_PAGES = [
         ("ls [-a] [-l] [ПУТЬ]", "список файлов"),
         ("tree [ПУТЬ]", "дерево папок"),
         ("clear", "очистить экран"),
-        ("exit", "выйти"),
+        ("q, quit, exit", "выйти из WinLux"),
     ]),
     ("Файлы и текст", [
         ("mkdir [-p] ПАПКА...", "создать папку"),
@@ -356,7 +356,7 @@ class VirtualTerminal:
             self.gh_get(args[1])
         elif command == "echo": print(" ".join(args))
         elif command == "clear": print("\033[2J\033[H", end="")
-        elif command == "exit": self.running = False
+        elif command in ("q", "quit", "exit"): self.running = False
         elif command == "cd":
             name = args[0] if args else HOME
             if name == "-":
@@ -476,6 +476,7 @@ class VirtualTerminal:
     def run(self) -> None:
         if os.name == "nt":
             os.system("")  # включает ANSI-цвета в консоли Windows
+        os.system("cls" if os.name == "nt" else "clear")
         print(f"{DISTRO} {VERSION}")
         print("Type 'help' to get started.\n")
         while self.running:
