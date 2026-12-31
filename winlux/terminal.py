@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import time
 from contextlib import redirect_stdout
 from datetime import datetime
@@ -52,6 +53,10 @@ HELP_PAGES = [
         ("man КОМАНДА", "описание команды"),
         ("prefetch, neofetch", "логотип и информация о системе"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
+        ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
+        ("run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /usr"),
+        ("sudo run ФАЙЛ.py [АРГУМЕНТЫ]", "запустить Python из /sys"),
+        ("rename-user ИМЯ", "переименовать пользователя"),
         ("whoami", "имя пользователя"),
         ("hostname", "имя компьютера"),
         ("uname [-a]", "информация о ядре"),
@@ -110,6 +115,11 @@ class VirtualTerminal:
         self.hostname = HOSTNAME
         self.cwd = "/home/user"
         self.fs = VirtualFileSystem(project_dir / ".env")
+        self.settings_path = project_dir / ".env" / "settings.json"
+        self.python_executable: str | None = None
+        self.load_settings()
+        (self.fs.root / "usr").mkdir(parents=True, exist_ok=True)
+        (self.fs.root / "sys").mkdir(parents=True, exist_ok=True)
         self.running = True
         self.project_dir = project_dir
         self.started_at = time.monotonic()
@@ -141,6 +151,67 @@ class VirtualTerminal:
                     print(f"{usage} - {text}")
                     return
         raise ValueError(f"нет справки по '{topic}'")
+
+    def load_settings(self) -> None:
+        """Load persistent user and Python settings from the WinLux data directory."""
+        if not self.settings_path.exists():
+            return
+        try:
+            settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
+            username = settings.get("username")
+            python_executable = settings.get("python_executable")
+            if isinstance(username, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", username):
+                self.username = username
+            if isinstance(python_executable, str) and python_executable:
+                self.python_executable = python_executable
+        except (OSError, json.JSONDecodeError):
+            print(f"{YELLOW}Предупреждение: настройки WinLux не удалось прочитать.{RESET}")
+
+    def save_settings(self) -> None:
+        settings = {"username": self.username, "python_executable": self.python_executable}
+        self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+        self.settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def py_init(self, path: str | None = None) -> None:
+        """Configure the host Python executable used by the run command."""
+        if path is None:
+            path = input("Путь к python.exe: ").strip().strip('"')
+        else:
+            path = path.strip().strip('"')
+        if not path:
+            raise ValueError("путь к Python не указан")
+        executable = Path(path).expanduser()
+        if not executable.is_file():
+            raise ValueError("файл Python не найден")
+        try:
+            result = subprocess.run([str(executable), "--version"], capture_output=True, text=True, timeout=10, check=False)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise ValueError(f"не удалось проверить Python: {error}") from error
+        if result.returncode != 0:
+            raise ValueError("указанный файл не запустил Python")
+        self.python_executable = str(executable.resolve())
+        self.save_settings()
+        print(f"Python настроен: {result.stdout.strip() or result.stderr.strip()}")
+
+    def run_python(self, params: list[str], privileged: bool = False) -> None:
+        """Run a script stored in the virtual filesystem, with a virtual cwd."""
+        if not params:
+            raise ValueError("формат: run ФАЙЛ.py [АРГУМЕНТЫ]")
+        if not self.python_executable:
+            raise ValueError("Python не настроен. Сначала выполните: py init")
+        script = self.path(params[0])
+        if not script.is_file():
+            raise ValueError(f"{params[0]}: Python-файл не найден")
+        root = self.fs.root.resolve()
+        script = script.resolve()
+        if script == root or root not in script.parents:
+            raise ValueError("скрипт должен находиться внутри .env/root")
+        workdir = root / ("sys" if privileged else "usr")
+        workdir.mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.run([self.python_executable, str(script), *params[1:]], cwd=str(workdir), check=False)
+        except OSError as error:
+            raise ValueError(f"не удалось запустить Python: {error}") from error
 
     def uptime(self) -> str:
         elapsed = int(time.monotonic() - self.started_at)
@@ -354,6 +425,22 @@ class VirtualTerminal:
             if len(args) != 2 or args[0] != "get":
                 raise ValueError("формат: gh get USER/REPO")
             self.gh_get(args[1])
+        elif command == "py":
+            if not args or args[0] != "init" or len(args) > 2:
+                raise ValueError("формат: py init [ПУТЬ]")
+            self.py_init(args[1] if len(args) == 2 else None)
+        elif command == "run":
+            self.run_python(args)
+        elif command == "sudo":
+            if len(args) < 2 or args[0] != "run":
+                raise ValueError("доступна команда: sudo run ФАЙЛ.py")
+            self.run_python(args[1:], privileged=True)
+        elif command == "rename-user":
+            if len(args) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", args[0]):
+                raise ValueError("формат: rename-user ИМЯ (1-32 символа: A-Z, a-z, 0-9, _ и -)")
+            self.username = args[0]
+            self.save_settings()
+            print(f"Имя пользователя изменено на {self.username}")
         elif command == "echo": print(" ".join(args))
         elif command == "clear": print("\033[2J\033[H", end="")
         elif command in ("q", "quit", "exit"): self.running = False
