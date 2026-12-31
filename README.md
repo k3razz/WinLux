@@ -32,7 +32,14 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `clear`, `exit`.
+`help`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `exit`.
+
+## Prefetch ASCII themes
+
+- `prefetch` displays the system information with the current ASCII logo.
+- `prefetch -set ascii NAME` selects and saves a logo. Run `prefetch -set ascii` to choose interactively.
+- `prefetch -list ascii` prints every available logo and its name.
+- Available names: `standart`, `tmplr`, `shadow`, `calvin`, `classy`, `future`, `terrace`.
 
 ## Python execution
 
