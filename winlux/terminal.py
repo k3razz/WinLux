@@ -638,13 +638,13 @@ class VirtualTerminal:
         def draw() -> None:
             nonlocal scroll
             width, height = shutil.get_terminal_size((80, 24))
-            body_height = max(1, height - 2)
+            # Reserve rows for the title, footer and status so drawing never scrolls the terminal.
+            body_height = max(1, height - 3)
             if row < scroll:
                 scroll = row
             elif row >= scroll + body_height:
                 scroll = row - body_height + 1
-            self.clear_screen()
-            output = []
+            output = ["\033[H\033[2J"]
             title = f" WinLux nano — {self.fs.virtual_path(target)} "
             output.append("\033[7m" + title[:width].ljust(width) + "\033[0m\n")
             for index in range(scroll, scroll + body_height):
