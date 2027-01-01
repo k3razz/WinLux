@@ -65,6 +65,10 @@ Use `edit FILE` to open the full-screen nano-style editor. Type normally and mov
 
 Example: `edit notes.txt`. Files are edited inside WinLux's virtual filesystem.
 
+### Terminal clipboard (Windows)
+
+At the command prompt, `Ctrl+C` copies the current command line to the system clipboard without closing WinLux. `Ctrl+V` pastes clipboard text at the cursor. Arrow keys, Home, End, Backspace and Delete are supported while entering a command.
+
 
 ## Terminal display
 
