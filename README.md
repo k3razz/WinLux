@@ -83,6 +83,19 @@ Run `update` to compare the installed version with `version.txt` on the GitHub `
 - Available names: `standart`, `tmplr`, `shadow`, `calvin`, `classy`, `future`, `terrace`.
 
 
+## Алиасы команд
+
+Алиасы сохраняются между запусками WinLux в `.env/aliases.json`.
+
+```sh
+alias add edit ed
+alias add "cd git/karpathy/" "git/krp"
+alias list
+alias remove ed
+```
+
+Если команда содержит аргументы, пробелы или специальные символы, заключайте всю команду в кавычки. После создания алиас можно запускать как обычную команду; аргументы после имени алиаса добавляются в конец исходной команды.
+
 ## Addons
 
 Addons are Python modules stored in `winlux/addons/NAME.py`. Available commands:
