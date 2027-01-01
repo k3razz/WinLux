@@ -49,7 +49,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `update`, `api`, `api -save`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `edit`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `exit`.
+`help`, `update`, `api`, `api -save`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `edit`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `rs`, `restart`, `reload`, `exit`.
 
 ### Editing files
 
@@ -70,6 +70,10 @@ Example: `edit notes.txt`. Files are edited inside WinLux's virtual filesystem.
 
 - `clear` and `clr` clear the screen and terminal scrollback instead of pushing old output down.
 - Network requests, downloads, repository cloning, updates, and AI API requests show an animated Braille-dot spinner while waiting.
+
+## Restarting WinLux
+
+Use `rs`, `restart`, or `reload` to close the current terminal session and start WinLux again in the same process. Persistent settings and virtual filesystem data are kept.
 
 ## Version updates
 
