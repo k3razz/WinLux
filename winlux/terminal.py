@@ -1641,6 +1641,99 @@ class VirtualTerminal:
         else:
             print(f"{command}: команда не найдена (команды компьютера отключены)")
 
+    def read_command_line(self) -> str:
+        """Read a command with Windows clipboard shortcuts without treating Ctrl+C as SIGINT."""
+        if os.name != "nt" or not sys.stdin.isatty():
+            return input(self.prompt())
+
+        import msvcrt
+        import tkinter as tk
+
+        buffer: list[str] = []
+        cursor = 0
+        prompt = self.prompt()
+        sys.stdout.write(prompt)
+        sys.stdout.flush()
+
+        def clipboard(action: str, value: str = "") -> str:
+            root = None
+            try:
+                root = tk.Tk()
+                root.withdraw()
+                if action == "get":
+                    return root.clipboard_get()
+                root.clipboard_clear()
+                root.clipboard_append(value)
+                root.update()
+            except Exception:
+                return ""
+            finally:
+                if root is not None:
+                    root.destroy()
+            return ""
+
+        def redraw() -> None:
+            text = "".join(buffer)
+            sys.stdout.write("\\r\\033[2K" + prompt + text)
+            if len(buffer) > cursor:
+                sys.stdout.write(f"\\033[{len(buffer) - cursor}D")
+            sys.stdout.flush()
+
+        while True:
+            key = msvcrt.getwch()
+            if key in ("\\x00", "\\xe0"):
+                special = msvcrt.getwch()
+                if special == "K" and cursor > 0:
+                    cursor -= 1
+                elif special == "M" and cursor < len(buffer):
+                    cursor += 1
+                elif special == "G":
+                    cursor = 0
+                elif special == "O":
+                    cursor = len(buffer)
+                elif special == "S" and cursor < len(buffer):
+                    del buffer[cursor]
+                redraw()
+                continue
+            if key in ("\\r", "\\n"):
+                sys.stdout.write("\\n")
+                sys.stdout.flush()
+                return "".join(buffer)
+            if key == "\\x03":
+                clipboard("set", "".join(buffer))
+                continue
+            if key == "\\x16":
+                pasted = clipboard("get")
+                if pasted:
+                    pasted = pasted.replace("\\r", " ").replace("\\n", " ")
+                    buffer[cursor:cursor] = list(pasted)
+                    cursor += len(pasted)
+                redraw()
+                continue
+            if key in ("\\b", "\\x7f"):
+                if cursor > 0:
+                    cursor -= 1
+                    del buffer[cursor]
+                redraw()
+                continue
+            if key == "\\x01":
+                cursor = 0
+                redraw()
+                continue
+            if key == "\\x05":
+                cursor = len(buffer)
+                redraw()
+                continue
+            if key == "\\x15":
+                buffer.clear()
+                cursor = 0
+                redraw()
+                continue
+            if key.isprintable():
+                buffer.insert(cursor, key)
+                cursor += 1
+                redraw()
+
     def run(self) -> None:
         if os.name == "nt":
             os.system("")  # включает ANSI-цвета в консоли Windows
@@ -1649,7 +1742,7 @@ class VirtualTerminal:
         print("Type 'help' to get started.\n")
         self.start_auto_update()
         while self.running:
-            try: self.execute(input(self.prompt()))
+            try: self.execute(self.read_command_line())
             except KeyboardInterrupt:
                 print("^C")
             except EOFError:
