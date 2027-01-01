@@ -557,7 +557,8 @@ class VirtualTerminal:
                     text_line = lines[index]
                     number = f"{index + 1:>4} "
                     available = max(0, width - len(number))
-                    visible = text_line[max(0, column - available + 1):][:available] if index == row else text_line[:available]
+                    horizontal = max(0, column - max(0, available - 1)) if index == row else 0
+                    visible = text_line[horizontal:horizontal + available]
                     output.append(number + visible.ljust(available))
                 else:
                     output.append("~".ljust(width))
@@ -567,7 +568,8 @@ class VirtualTerminal:
             status = message + ("  [Modified]" if changed else "")
             output.append("\r\n" + status[:width])
             screen_row = row - scroll + 2
-            screen_col = min(width, 6 + column)
+            horizontal = max(0, column - max(0, width - 7))
+            screen_col = min(width, 6 + column - horizontal)
             output.append(f"\033[{screen_row};{screen_col}H")
             sys.stdout.write("".join(output))
             sys.stdout.flush()
@@ -585,12 +587,13 @@ class VirtualTerminal:
                 key = read_key()
                 if key in ("\x18",):  # Ctrl+X
                     if changed:
-                        message = "Есть несохранённые изменения: Ctrl+O сохранить, Ctrl+X выйти без сохранения"
+                        message = "Сохранить изменения? Y — да, N — нет, любая другая клавиша — отмена выхода"
                         draw()
                         answer = read_key()
-                        if answer == "\x0f":
+                        if answer in ("y", "Y"):
                             confirm_save()
-                        elif answer not in ("\x18", "y", "Y"):
+                            changed = False
+                        elif answer not in ("n", "N"):
                             continue
                     break
                 if key == "\x0f":  # Ctrl+O
