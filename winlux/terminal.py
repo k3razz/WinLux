@@ -69,6 +69,7 @@ HELP_PAGES = [
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("apt [КОМАНДА] [ПАКЕТ...]", "интерфейс пакетного менеджера (пока пакеты недоступны)"),
         ("update", "проверить и установить новую версию WinLux"),
+        ("changelog ВЕРСИЯ", "показать список изменений версии (алиасы: chl, cl)"),
         ("api", "запрос к API; api -save URL KEY MODEL -name сохраняет профиль"),
         ("api -ИМЯ ЗАПРОС", "запрос через сохранённый API-профиль"),
         ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
@@ -165,6 +166,7 @@ class VirtualTerminal:
         self.previous_cwd = HOME
         self.history: list[str] = []
         self.last_status = 0
+        self.last_version_notice: str | None = None
 
     @contextmanager
     def loading(self, message: str):
@@ -796,6 +798,7 @@ class VirtualTerminal:
             if not tokens:
                 return
             self.history.append("api [данные скрыты]" if tokens[0][0] == "api" else line.strip())
+            self.check_remote_version()
             redirect = None
             operators = [i for i, (_, is_op) in enumerate(tokens) if is_op]
             if operators:
@@ -828,6 +831,57 @@ class VirtualTerminal:
             print(f"{command}: {error.strerror or error}")
         except ValueError as error:
             print(f"{command}: {error}")
+
+
+    def check_remote_version(self) -> None:
+        """Check GitHub for a newer version before dispatching each command."""
+        owner, name = "k3razz", "WinLux"
+        url = (
+            f"https://raw.githubusercontent.com/{owner}/{name}/main/version.txt"
+            f"?t={time.time_ns()}"
+        )
+        request = Request(url, headers={"User-Agent": "WinLux-version-check"})
+        try:
+            with urlopen(request, timeout=3) as response:
+                remote = response.read(128).decode("utf-8").strip()
+            if not re.fullmatch(r"\d+(?:\.\d+)*", remote):
+                return
+
+            def parts(value: str) -> tuple[int, ...]:
+                return tuple(int(part) for part in value.split("."))
+
+            current_parts, remote_parts = parts(VERSION), parts(remote)
+            width = max(len(current_parts), len(remote_parts))
+            if remote_parts + (0,) * (width - len(remote_parts)) <= current_parts + (0,) * (width - len(current_parts)):
+                self.last_version_notice = None
+                return
+            if self.last_version_notice != remote:
+                print(f"{YELLOW}Доступна новая версия WinLux: {VERSION} -> {remote}. Введите update для установки.{RESET}")
+                self.last_version_notice = remote
+        except (HTTPError, URLError, OSError, UnicodeError, ValueError):
+            # Version checks must never prevent local commands from running.
+            return
+
+    def changelog(self, params: list[str]) -> None:
+        """Display release notes for a requested version from CHANGELOG.md."""
+        if len(params) != 1:
+            raise ValueError("формат: changelog ВЕРСИЯ (например, changelog 0.2.6)")
+        requested = params[0].removeprefix("v")
+        if not re.fullmatch(r"\d+(?:\.\d+)*", requested):
+            raise ValueError("укажите версию в формате 0.2.6")
+        path = self.project_dir / "CHANGELOG.md"
+        if not path.is_file():
+            print("CHANGELOG.md не найден.")
+            return
+        content = path.read_text(encoding="utf-8")
+        heading = re.compile(r"^##\s+v?" + re.escape(requested) + r"(?:\s|$)", re.IGNORECASE)
+        lines = content.splitlines()
+        start = next((i for i, line in enumerate(lines) if heading.match(line)), None)
+        if start is None:
+            print(f"Для версии {requested} changelog не найден.")
+            return
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+        print("\n".join(lines[start:end]).strip())
 
     def update(self, params: list[str]) -> None:
         """Check version.txt and install a newer public GitHub version."""
@@ -1263,6 +1317,7 @@ class VirtualTerminal:
                 print(f"{number:>4}  {item}")
         elif command == "addon": self.addon_command(args)
         elif command == "alias": self.alias_command(args)
+        elif command in ("changelog", "chl", "cl"): self.changelog(args)
         elif command == "apt": self.apt_command(args)
         elif command == "api": self.api_request(args)
         elif command == "net": self.net_request(args)
