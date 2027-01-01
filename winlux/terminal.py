@@ -103,7 +103,7 @@ HELP_PAGES = [
         ("rmdir ПАПКА...", "удалить пустую папку"),
         ("touch ФАЙЛ...", "создать файл или обновить время"),
         ("cat ФАЙЛ...", "показать содержимое"),
-        ("edit ФАЙЛ", "редактировать строки файла (:wq — сохранить и выйти)"),
+        ("edit ФАЙЛ", "полноэкранный редактор в стиле nano"),
         ("head [-n N] ФАЙЛ", "первые строки"),
         ("tail [-n N] ФАЙЛ", "последние строки"),
         ("wc ФАЙЛ...", "строки, слова, байты"),
@@ -1242,7 +1242,7 @@ class VirtualTerminal:
                 print(number)
         elif command == "which":
             known = {"ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv",
-                     "grep", "find", "head", "tail", "wc", "net", "addon", "apt", "prefetch", "clear"}
+                     "grep", "find", "head", "tail", "wc", "net", "addon", "apt", "edit", "prefetch", "clear"}
             for name in args:
                 if name in known:
                     print(f"/bin/{name}")
@@ -1252,7 +1252,7 @@ class VirtualTerminal:
             for name in args:
                 print(f"{name} is a WinLux built-in command" if name in {
                     "ls", "cd", "pwd", "cat", "echo", "mkdir", "touch", "rm", "cp", "mv",
-                    "grep", "find", "head", "tail", "wc", "net", "addon", "apt", "prefetch", "clear",
+                    "grep", "find", "head", "tail", "wc", "net", "addon", "apt", "edit", "prefetch", "clear",
                     "clr", "stat", "du", "df", "seq", "sort", "uniq", "rev", "nl", "tac",
                 } else f"{name}: not found")
         elif command == "true":
