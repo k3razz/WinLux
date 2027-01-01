@@ -934,6 +934,8 @@ class VirtualTerminal:
         if params == ["-auto", "off"]:
             self.auto_update_seconds = None
             self.auto_update_stop.set()
+            if self.auto_update_thread is not None:
+                self.auto_update_thread.join(timeout=1)
             self.auto_update_thread = None
             self.save_settings()
             print("Автообновление выключено.")
