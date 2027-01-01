@@ -68,7 +68,7 @@ HELP_PAGES = [
         ("alias remove АЛИАС", "удалить алиас"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("apt [КОМАНДА] [ПАКЕТ...]", "интерфейс пакетного менеджера (пока пакеты недоступны)"),
-        ("update", "проверить и установить новую версию WinLux"),
+        ("update [-auto 1h|off]", "проверка и установка обновлений вручную или по интервалу"),
         ("changelog ВЕРСИЯ | cl list", "показать изменения или список версий"),
         ("ver, version", "информация о версии WinLux"),
         ("api", "запрос к API; api -save URL KEY MODEL -name сохраняет профиль"),
@@ -168,6 +168,9 @@ class VirtualTerminal:
         self.history: list[str] = []
         self.last_status = 0
         self.last_version_notice: str | None = None
+        self.auto_update_seconds: int | None = None
+        self.auto_update_stop = threading.Event()
+        self.auto_update_thread: threading.Thread | None = None
 
     @contextmanager
     def loading(self, message: str):
@@ -291,16 +294,20 @@ class VirtualTerminal:
             username = settings.get("username")
             python_executable = settings.get("python_executable")
             ascii_style = settings.get("ascii_style", "standart")
+            auto_update_seconds = settings.get("auto_update_seconds")
             if isinstance(username, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", username):
                 self.username = username
             if isinstance(python_executable, str) and python_executable:
                 self.python_executable = python_executable
             self.ascii_style = ascii_style if ascii_style in ASCII_ARTS else "standart"
+            if isinstance(auto_update_seconds, int) and 60 <= auto_update_seconds <= 31_536_000:
+                self.auto_update_seconds = auto_update_seconds
         except (OSError, json.JSONDecodeError):
             print(f"{YELLOW}Предупреждение: настройки WinLux не удалось прочитать.{RESET}")
 
     def save_settings(self) -> None:
-        settings = {"username": self.username, "python_executable": self.python_executable, "ascii_style": self.ascii_style}
+        settings = {"username": self.username, "python_executable": self.python_executable, "ascii_style": self.ascii_style,
+                    "auto_update_seconds": self.auto_update_seconds}
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
         self.settings_path.write_text(json.dumps(settings, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -922,10 +929,46 @@ class VirtualTerminal:
             right = info[index] if index < len(info) else ""
             print(left + " " * (width - len(ANSI.sub("", left))) + right)
 
+    def configure_auto_update(self, params: list[str]) -> None:
+        """Enable or disable periodic update checks and automatic installation."""
+        if params == ["-auto", "off"]:
+            self.auto_update_seconds = None
+            self.save_settings()
+            print("Автообновление выключено.")
+            return
+        if len(params) != 2 or params[0] != "-auto":
+            raise ValueError("формат: update [-auto ЧИСЛОs|m|h|d|off]")
+        match = re.fullmatch(r"([1-9][0-9]*)(s|m|h|d)", params[1].lower())
+        if not match:
+            raise ValueError("интервал укажите, например: 30m, 1h, 12h или 1d; выключить: update -auto off")
+        amount, unit = int(match.group(1)), match.group(2)
+        seconds = amount * {"s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
+        if seconds < 60 or seconds > 31_536_000:
+            raise ValueError("интервал должен быть от 1 минуты до 365 дней")
+        self.auto_update_seconds = seconds
+        self.save_settings()
+        print(f"Автообновление включено: проверка и установка каждые {params[1]} (пока WinLux запущен).")
+
+    def auto_update_loop(self) -> None:
+        """Periodically check and install updates while the terminal is running."""
+        while not self.auto_update_stop.wait(self.auto_update_seconds or 3600):
+            try:
+                print(f"\n{CYAN}Автообновление: проверка GitHub...{RESET}")
+                self.update([])
+            except (OSError, ValueError) as error:
+                print(f"{YELLOW}Автообновление: {error}{RESET}")
+
+    def start_auto_update(self) -> None:
+        if self.auto_update_seconds is None or self.auto_update_thread is not None:
+            return
+        self.auto_update_stop.clear()
+        self.auto_update_thread = threading.Thread(target=self.auto_update_loop, daemon=True)
+        self.auto_update_thread.start()
+
     def update(self, params: list[str]) -> None:
         """Check version.txt and install a newer public GitHub version."""
         if params:
-            raise ValueError("формат: update")
+            raise ValueError("формат: update [-auto ИНТЕРВАЛ|off]")
 
         owner, name = "k3razz", "WinLux"
         try:
@@ -1369,7 +1412,11 @@ class VirtualTerminal:
             else:
                 raise ValueError("формат: curl [-I] URL")
         elif command == "wget": self.wget_download(args)
-        elif command == "update": self.update(args)
+        elif command == "update":
+            if args and args[0] == "-auto":
+                self.configure_auto_update(args)
+            else:
+                self.update(args)
         elif command == "gh":
             if len(args) != 2 or args[0] != "get":
                 raise ValueError("формат: gh get USER/REPO")
@@ -1595,6 +1642,7 @@ class VirtualTerminal:
         os.system("cls" if os.name == "nt" else "clear")
         print(f"{DISTRO} {VERSION}")
         print("Type 'help' to get started.\n")
+        self.start_auto_update()
         while self.running:
             try: self.execute(input(self.prompt()))
             except KeyboardInterrupt:
@@ -1602,5 +1650,6 @@ class VirtualTerminal:
             except EOFError:
                 print()
                 break
+        self.auto_update_stop.set()
         if not self.restart_requested:
             print("WinLux session closed.")
