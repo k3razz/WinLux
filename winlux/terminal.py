@@ -643,7 +643,8 @@ class VirtualTerminal:
                 scroll = row
             elif row >= scroll + body_height:
                 scroll = row - body_height + 1
-            output = ["\033[H\033[2J"]
+            self.clear_screen()
+            output = []
             title = f" WinLux nano — {self.fs.virtual_path(target)} "
             output.append("\033[7m" + title[:width].ljust(width) + "\033[0m\n")
             for index in range(scroll, scroll + body_height):
@@ -777,7 +778,8 @@ class VirtualTerminal:
                     column += len(key)
                     changed = True
         finally:
-            sys.stdout.write("\033[0 q\033[?25h\033[2J\033[H")
+            sys.stdout.write("\033[0 q\033[?25h")
+            self.clear_screen()
             sys.stdout.flush()
         print(f"Файл сохранён: {self.fs.virtual_path(target)}" if not changed and target.exists() else "Редактор закрыт.")
     def protect(self, target: Path, name: str) -> None:
