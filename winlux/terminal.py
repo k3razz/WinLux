@@ -631,7 +631,9 @@ class VirtualTerminal:
             message = f"Сохранено: {self.fs.virtual_path(target)}"
             return True
 
-        # Leave the terminal cursor visible so the terminal can blink it.
+        # Use a visible blinking vertical-bar cursor in the editor.
+        sys.stdout.write("\033[5 q\033[?25h")
+        sys.stdout.flush()
         try:
             while True:
                 draw()
@@ -729,7 +731,7 @@ class VirtualTerminal:
                     column += len(key)
                     changed = True
         finally:
-            sys.stdout.write("\033[?25h\033[2J\033[H")
+            sys.stdout.write("\033[0 q\033[?25h\033[2J\033[H")
             sys.stdout.flush()
         print(f"Файл сохранён: {self.fs.virtual_path(target)}" if not changed and target.exists() else "Редактор закрыт.")
     def protect(self, target: Path, name: str) -> None:
