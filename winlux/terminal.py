@@ -928,8 +928,8 @@ class VirtualTerminal:
         owner, name = "k3razz", "WinLux"
         try:
             version_request = Request(
-                f"https://raw.githubusercontent.com/{owner}/{name}/main/version.txt",
-                headers={"User-Agent": "WinLux-updater"},
+                f"https://raw.githubusercontent.com/{owner}/{name}/main/version.txt?t={time.time_ns()}",
+                headers={"User-Agent": "WinLux-updater", "Cache-Control": "no-cache"},
             )
             with self.loading("Проверка обновления"):
                 with urlopen(version_request, timeout=20) as response:
