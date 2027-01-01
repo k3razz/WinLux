@@ -79,6 +79,8 @@ Use `rs`, `restart`, or `reload` to close the current terminal session and start
 
 Run `update` to compare the installed version with `version.txt` on the GitHub `main` branch. If the remote version is newer, WinLux downloads and installs the repository files while preserving the local `.env` directory and its user data. Restart WinLux after the update.
 
+Use `update -auto 1h` to enable automatic update checks and installation every hour while WinLux is running. Supported intervals use `s`, `m`, `h`, or `d` (for example, `30m`, `1h`, `12h`, `1d`); the minimum is one minute. The setting is saved between launches. Use `update -auto off` to disable it. Auto-installed files take effect after restarting WinLux.
+
 ## Prefetch ASCII themes
 
 - `prefetch` displays the system information with the current ASCII logo.
