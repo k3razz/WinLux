@@ -1684,14 +1684,14 @@ class VirtualTerminal:
 
         def redraw() -> None:
             text = "".join(buffer)
-            sys.stdout.write("\\r\\033[2K" + prompt + text)
+            sys.stdout.write("\r\033[2K" + prompt + text)
             if len(buffer) > cursor:
-                sys.stdout.write(f"\\033[{len(buffer) - cursor}D")
+                sys.stdout.write(f"\033[{len(buffer) - cursor}D")
             sys.stdout.flush()
 
         while True:
             key = msvcrt.getwch()
-            if key in ("\\x00", "\\xe0"):
+            if key in ("\x00", "\xe0"):
                 special = msvcrt.getwch()
                 if special == "K" and cursor > 0:
                     cursor -= 1
@@ -1705,38 +1705,38 @@ class VirtualTerminal:
                     del buffer[cursor]
                 redraw()
                 continue
-            if key in ("\\r", "\\n"):
-                sys.stdout.write("\\n")
+            if key in ("\r", "\n"):
+                sys.stdout.write("\n")
                 sys.stdout.flush()
                 if mode_saved:
                     kernel32.SetConsoleMode(handle, mode.value)
                 return "".join(buffer)
-            if key == "\\x03":
+            if key == "\x03":
                 clipboard("set", "".join(buffer))
                 continue
-            if key == "\\x16":
+            if key == "\x16":
                 pasted = clipboard("get")
                 if pasted:
-                    pasted = pasted.replace("\\r", " ").replace("\\n", " ")
+                    pasted = pasted.replace("\r", " ").replace("\n", " ")
                     buffer[cursor:cursor] = list(pasted)
                     cursor += len(pasted)
                 redraw()
                 continue
-            if key in ("\\b", "\\x7f"):
+            if key in ("\b", "\x7f"):
                 if cursor > 0:
                     cursor -= 1
                     del buffer[cursor]
                 redraw()
                 continue
-            if key == "\\x01":
+            if key == "\x01":
                 cursor = 0
                 redraw()
                 continue
-            if key == "\\x05":
+            if key == "\x05":
                 cursor = len(buffer)
                 redraw()
                 continue
-            if key == "\\x15":
+            if key == "\x15":
                 buffer.clear()
                 cursor = 0
                 redraw()
