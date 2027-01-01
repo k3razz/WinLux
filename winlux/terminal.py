@@ -63,6 +63,9 @@ HELP_PAGES = [
         ("addon -list all|installed", "список доступных и установленных аддонов"),
         ("addon install|toggle|remove NAME", "установить, включить/выключить или удалить аддон"),
         ("addon set NAME -list|SETTING VALUE", "просмотр и изменение настроек аддона"),
+        ("alias add КОМАНДА АЛИАС", "создать постоянный алиас"),
+        ("alias list", "показать алиасы"),
+        ("alias remove АЛИАС", "удалить алиас"),
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("apt [КОМАНДА] [ПАКЕТ...]", "интерфейс пакетного менеджера (пока пакеты недоступны)"),
         ("update", "проверить и установить новую версию WinLux"),
@@ -148,6 +151,8 @@ class VirtualTerminal:
         self.addons_dir.mkdir(parents=True, exist_ok=True)
         self.addons_state_path = project_dir / ".env" / "addons.json"
         self.addons_state = self.load_addons_state()
+        self.aliases_path = project_dir / ".env" / "aliases.json"
+        self.aliases = self.load_aliases()
         self.python_executable: str | None = None
         self.load_settings()
         (self.fs.root / "usr").mkdir(parents=True, exist_ok=True)
@@ -269,6 +274,52 @@ class VirtualTerminal:
     def save_addons_state(self) -> None:
         self.addons_state_path.parent.mkdir(parents=True, exist_ok=True)
         self.addons_state_path.write_text(json.dumps(self.addons_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def load_aliases(self) -> dict[str, str]:
+        if not self.aliases_path.exists():
+            return {}
+        try:
+            data = json.loads(self.aliases_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {key: value for key, value in data.items()
+                        if isinstance(key, str) and isinstance(value, str)}
+        except (OSError, json.JSONDecodeError):
+            print(f"{YELLOW}Предупреждение: алиасы не удалось прочитать.{RESET}")
+        return {}
+
+    def save_aliases(self) -> None:
+        self.aliases_path.parent.mkdir(parents=True, exist_ok=True)
+        self.aliases_path.write_text(json.dumps(self.aliases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def alias_command(self, params: list[str]) -> None:
+        if not params or params == ["list"]:
+            if not self.aliases:
+                print("Алиасы не добавлены.")
+                return
+            for name, command in sorted(self.aliases.items()):
+                print(f"alias {name}='{command}'")
+            return
+        if params[0] == "add":
+            if len(params) != 3:
+                raise ValueError('формат: alias add КОМАНДА АЛИАС (команду с аргументами указывайте в кавычках)')
+            command, name = params[1], params[2]
+            if not command.strip() or not name or any(ch.isspace() for ch in name):
+                raise ValueError("команда и имя алиаса должны быть непустыми; имя алиаса — без пробелов")
+            if name == "alias":
+                raise ValueError("это имя зарезервировано")
+            self.aliases[name] = command
+            self.save_aliases()
+            print(f"Алиас добавлен: {name} -> {command}")
+            return
+        if params[0] in ("remove", "del", "delete"):
+            if len(params) != 2:
+                raise ValueError("формат: alias remove АЛИАС")
+            if self.aliases.pop(params[1], None) is None:
+                raise ValueError(f"алиас '{params[1]}' не найден")
+            self.save_aliases()
+            print(f"Алиас удалён: {params[1]}")
+            return
+        raise ValueError("формат: alias add КОМАНДА АЛИАС | alias list | alias remove АЛИАС")
 
     def addon_module(self, name: str):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name):
@@ -580,7 +631,7 @@ class VirtualTerminal:
             message = f"Сохранено: {self.fs.virtual_path(target)}"
             return True
 
-        sys.stdout.write("\033[?25l")
+        # Leave the terminal cursor visible so the terminal can blink it.
         try:
             while True:
                 draw()
@@ -709,6 +760,16 @@ class VirtualTerminal:
                 redirect = (self.path(tokens[-1][0]), "a" if tokens[i][0] == ">>" else "w")
                 tokens = tokens[:i]
             command, *params = [word for word, _ in tokens]
+            for _ in range(10):
+                if command not in self.aliases:
+                    break
+                expanded = tokenize(self.aliases[command])
+                if not expanded or any(is_redirect for _, is_redirect in expanded):
+                    raise ValueError(f"некорректная команда в алиасе '{command}'")
+                command, *preset_params = [word for word, _ in expanded]
+                params = preset_params + params
+            else:
+                raise ValueError("обнаружена циклическая цепочка алиасов")
             if not redirect:
                 self.dispatch(command, params)
                 return
@@ -1156,6 +1217,7 @@ class VirtualTerminal:
             for number, item in enumerate(self.history, 1):
                 print(f"{number:>4}  {item}")
         elif command == "addon": self.addon_command(args)
+        elif command == "alias": self.alias_command(args)
         elif command == "apt": self.apt_command(args)
         elif command == "api": self.api_request(args)
         elif command == "net": self.net_request(args)
