@@ -99,6 +99,7 @@ HELP_PAGES = [
         ("basename|dirname PATH", "имя файла или родительская папка"),
         ("seq [START] END", "вывести последовательность чисел"),
         ("id|groups|which|type", "информация о пользователе и командах"),
+        ("rs, restart, reload", "перезапустить WinLux"),
         ("q, quit, exit", "выйти из WinLux"),
     ]),
     ("Файлы и текст", [
@@ -158,6 +159,7 @@ class VirtualTerminal:
         (self.fs.root / "usr").mkdir(parents=True, exist_ok=True)
         (self.fs.root / "sys").mkdir(parents=True, exist_ok=True)
         self.running = True
+        self.restart_requested = False
         self.project_dir = project_dir
         self.started_at = time.monotonic()
         self.previous_cwd = HOME
@@ -1325,6 +1327,11 @@ class VirtualTerminal:
             self.last_status = 1
         elif command == "echo": print(" ".join(args))
         elif command in ("clear", "clr"): self.clear_screen()
+        elif command in ("rs", "restart", "reload"):
+            if args:
+                raise ValueError("формат: restart")
+            self.restart_requested = True
+            self.running = False
         elif command in ("q", "quit", "exit"): self.running = False
         elif command == "cd":
             name = args[0] if args else HOME
@@ -1459,4 +1466,5 @@ class VirtualTerminal:
             except EOFError:
                 print()
                 break
-        print("WinLux session closed.")
+        if not self.restart_requested:
+            print("WinLux session closed.")
