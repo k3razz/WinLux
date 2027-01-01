@@ -645,7 +645,7 @@ class VirtualTerminal:
                 scroll = row - body_height + 1
             output = ["\033[H\033[2J"]
             title = f" WinLux nano — {self.fs.virtual_path(target)} "
-            output.append("\033[7m" + title[:width].ljust(width) + "\033[0m\r\n")
+            output.append("\033[7m" + title[:width].ljust(width) + "\033[0m\n")
             for index in range(scroll, scroll + body_height):
                 if index < len(lines):
                     text_line = lines[index]
@@ -656,16 +656,16 @@ class VirtualTerminal:
                     output.append(number + visible.ljust(available))
                 else:
                     output.append("~".ljust(width))
-                output.append("\r\n")
+                output.append("\n")
             footer = "^G Help  ^O Write Out  ^X Exit"
             output.append("\033[7m" + footer[:width].ljust(width) + "\033[0m")
             status = message + ("  [Modified]" if changed else "")
-            output.append("\r\n" + status[:width])
+            output.append("\n" + status[:width])
             # The line-number prefix is exactly five columns ("   1 ").
             # Keep the cursor aligned with the text viewport when horizontally scrolled.
             available = max(1, width - 5)
             horizontal = max(0, column - (available - 1))
-            screen_row = min(height, max(2, row - scroll + 1))
+            screen_row = min(height, max(2, row - scroll + 2))
             screen_col = min(width, max(6, 6 + column - horizontal))
             output.append(f"\033[{screen_row};{screen_col}H")
             sys.stdout.write("".join(output))
