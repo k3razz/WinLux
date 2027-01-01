@@ -23,7 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from .config import (
     CPU, DISTRO, GPU, HOSTNAME, KERNEL, PACKAGES, RAM_TOTAL_MIB,
-    RAM_USED_MIB, RESOLUTION, SHELL, THEME, USERNAME, VERSION,
+    RAM_USED_MIB, RESOLUTION, SHELL, THEME, UPDATE_DATE, USERNAME, VERSION,
 )
 from .virtual_fs import VirtualFileSystem
 
@@ -69,7 +69,8 @@ HELP_PAGES = [
         ("gh get USER/REPO", "скачать репозиторий GitHub в /usr/git"),
         ("apt [КОМАНДА] [ПАКЕТ...]", "интерфейс пакетного менеджера (пока пакеты недоступны)"),
         ("update", "проверить и установить новую версию WinLux"),
-        ("changelog ВЕРСИЯ", "показать список изменений версии (алиасы: chl, cl)"),
+        ("changelog ВЕРСИЯ | cl list", "показать изменения или список версий"),
+        ("ver, version", "информация о версии WinLux"),
         ("api", "запрос к API; api -save URL KEY MODEL -name сохраняет профиль"),
         ("api -ИМЯ ЗАПРОС", "запрос через сохранённый API-профиль"),
         ("py init [ПУТЬ]", "указать путь к Python на компьютере"),
@@ -664,7 +665,7 @@ class VirtualTerminal:
             # Keep the cursor aligned with the text viewport when horizontally scrolled.
             available = max(1, width - 5)
             horizontal = max(0, column - (available - 1))
-            screen_row = min(height, max(2, row - scroll + 2))
+            screen_row = min(height, max(2, row - scroll + 1))
             screen_col = min(width, max(6, 6 + column - horizontal))
             output.append(f"\033[{screen_row};{screen_col}H")
             sys.stdout.write("".join(output))
@@ -864,8 +865,21 @@ class VirtualTerminal:
 
     def changelog(self, params: list[str]) -> None:
         """Display release notes for a requested version from CHANGELOG.md."""
+        if params == ["list"]:
+            path = self.project_dir / "CHANGELOG.md"
+            if not path.is_file():
+                print("CHANGELOG.md не найден.")
+                return
+            versions = re.findall(r"^##\s+v?([0-9]+(?:\.[0-9]+)*)", path.read_text(encoding="utf-8"), re.MULTILINE | re.IGNORECASE)
+            if not versions:
+                print("Список версий пуст.")
+                return
+            print("Доступные версии WinLux:")
+            for version in versions:
+                print(f"  {version}")
+            return
         if len(params) != 1:
-            raise ValueError("формат: changelog ВЕРСИЯ (например, changelog 0.2.6)")
+            raise ValueError("формат: changelog ВЕРСИЯ | changelog list")
         requested = params[0].removeprefix("v")
         if not re.fullmatch(r"\d+(?:\.\d+)*", requested):
             raise ValueError("укажите версию в формате 0.2.6")
@@ -882,6 +896,29 @@ class VirtualTerminal:
             return
         end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
         print("\n".join(lines[start:end]).strip())
+
+
+    def version_info(self, params: list[str]) -> None:
+        """Display the WinLux logo and build information."""
+        if params:
+            raise ValueError("формат: ver")
+        logo = [CYAN + line + RESET for line in ASCII_ARTS[self.ascii_style].splitlines()]
+        info = [
+            f"{WHITE}WinLux{RESET}",
+            f"{RED}OS version:{RESET}  {DISTRO} {VERSION}",
+            f"{RED}Kernel:{RESET}      {KERNEL}",
+            f"{RED}Update date:{RESET} {UPDATE_DATE}",
+        ]
+        width = max(len(ANSI.sub("", line)) for line in logo) + 3
+        if shutil.get_terminal_size().columns < width + max(len(ANSI.sub("", line)) for line in info):
+            print("\n".join(logo))
+            for line in info:
+                print(line)
+            return
+        for index in range(max(len(logo), len(info))):
+            left = logo[index] if index < len(logo) else ""
+            right = info[index] if index < len(info) else ""
+            print(left + " " * (width - len(ANSI.sub("", left))) + right)
 
     def update(self, params: list[str]) -> None:
         """Check version.txt and install a newer public GitHub version."""
@@ -1318,6 +1355,7 @@ class VirtualTerminal:
         elif command == "addon": self.addon_command(args)
         elif command == "alias": self.alias_command(args)
         elif command in ("changelog", "chl", "cl"): self.changelog(args)
+        elif command in ("ver", "version"): self.version_info(args)
         elif command == "apt": self.apt_command(args)
         elif command == "api": self.api_request(args)
         elif command == "net": self.net_request(args)
