@@ -216,18 +216,33 @@ class VirtualTerminal:
                 import ctypes
                 from ctypes import wintypes
 
-                kernel32 = ctypes.windll.kernel32
-                handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+                class COORD(ctypes.Structure):
+                    _fields_ = [("X", wintypes.SHORT), ("Y", wintypes.SHORT)]
+
+                kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                kernel32.GetStdHandle.argtypes = [wintypes.DWORD]
+                kernel32.GetStdHandle.restype = wintypes.HANDLE
+                handle = kernel32.GetStdHandle(wintypes.DWORD(-11 & 0xFFFFFFFF))
                 if handle and handle != wintypes.HANDLE(-1).value:
                     info = ctypes.create_string_buffer(22)
+                    kernel32.GetConsoleScreenBufferInfo.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+                    kernel32.GetConsoleScreenBufferInfo.restype = wintypes.BOOL
                     if kernel32.GetConsoleScreenBufferInfo(handle, info):
-                        # CONSOLE_SCREEN_BUFFER_INFO: size(4), cursor(4), attrs(2),
-                        # window(8), maximum window size(4).
+                        # CONSOLE_SCREEN_BUFFER_INFO begins with the buffer width and height.
                         width = int.from_bytes(info.raw[0:2], "little")
                         height = int.from_bytes(info.raw[2:4], "little")
                         cells = width * height
                         written = wintypes.DWORD()
-                        origin = wintypes._COORD(0, 0)
+                        origin = COORD(0, 0)
+                        kernel32.FillConsoleOutputCharacterW.argtypes = [
+                            wintypes.HANDLE, wintypes.WCHAR, wintypes.DWORD,
+                            COORD, ctypes.POINTER(wintypes.DWORD),
+                        ]
+                        kernel32.FillConsoleOutputAttribute.argtypes = [
+                            wintypes.HANDLE, wintypes.WORD, wintypes.DWORD,
+                            COORD, ctypes.POINTER(wintypes.DWORD),
+                        ]
+                        kernel32.SetConsoleCursorPosition.argtypes = [wintypes.HANDLE, COORD]
                         kernel32.FillConsoleOutputCharacterW(handle, " ", cells, origin, ctypes.byref(written))
                         kernel32.FillConsoleOutputAttribute(handle, 7, cells, origin, ctypes.byref(written))
                         kernel32.SetConsoleCursorPosition(handle, origin)
