@@ -210,7 +210,30 @@ class VirtualTerminal:
                 yield response
 
     def clear_screen(self) -> None:
-        """Clear the visible terminal and its scrollback buffer."""
+        """Clear the complete console screen buffer and reset the cursor."""
+        if os.name == "nt":
+            try:
+                import ctypes
+                from ctypes import wintypes
+
+                kernel32 = ctypes.windll.kernel32
+                handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+                if handle and handle != wintypes.HANDLE(-1).value:
+                    info = ctypes.create_string_buffer(22)
+                    if kernel32.GetConsoleScreenBufferInfo(handle, info):
+                        # CONSOLE_SCREEN_BUFFER_INFO: size(4), cursor(4), attrs(2),
+                        # window(8), maximum window size(4).
+                        width = int.from_bytes(info.raw[0:2], "little")
+                        height = int.from_bytes(info.raw[2:4], "little")
+                        cells = width * height
+                        written = wintypes.DWORD()
+                        origin = wintypes._COORD(0, 0)
+                        kernel32.FillConsoleOutputCharacterW(handle, " ", cells, origin, ctypes.byref(written))
+                        kernel32.FillConsoleOutputAttribute(handle, 7, cells, origin, ctypes.byref(written))
+                        kernel32.SetConsoleCursorPosition(handle, origin)
+                        return
+            except (AttributeError, OSError, ValueError):
+                pass
         sys.stdout.write("\033[2J\033[3J\033[H")
         sys.stdout.flush()
 
@@ -620,9 +643,12 @@ class VirtualTerminal:
             output.append("\033[7m" + footer[:width].ljust(width) + "\033[0m")
             status = message + ("  [Modified]" if changed else "")
             output.append("\r\n" + status[:width])
-            screen_row = row - scroll + 2
-            horizontal = max(0, column - max(0, width - 7))
-            screen_col = min(width, 6 + column - horizontal)
+            # The line-number prefix is exactly five columns ("   1 ").
+            # Keep the cursor aligned with the text viewport when horizontally scrolled.
+            available = max(1, width - 5)
+            horizontal = max(0, column - (available - 1))
+            screen_row = min(height, max(2, row - scroll + 2))
+            screen_col = min(width, max(6, 6 + column - horizontal))
             output.append(f"\033[{screen_row};{screen_col}H")
             sys.stdout.write("".join(output))
             sys.stdout.flush()
