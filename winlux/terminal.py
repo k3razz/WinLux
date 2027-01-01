@@ -1646,8 +1646,18 @@ class VirtualTerminal:
         if os.name != "nt" or not sys.stdin.isatty():
             return input(self.prompt())
 
+        import ctypes
         import msvcrt
         import tkinter as tk
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.GetStdHandle(-10)
+        mode = wintypes.DWORD()
+        mode_saved = kernel32.GetConsoleMode(handle, ctypes.byref(mode))
+        if mode_saved:
+            # Disable the console's Ctrl+C signal so msvcrt can read it as a key.
+            kernel32.SetConsoleMode(handle, mode.value & ~0x0001)
 
         buffer: list[str] = []
         cursor = 0
@@ -1698,6 +1708,8 @@ class VirtualTerminal:
             if key in ("\\r", "\\n"):
                 sys.stdout.write("\\n")
                 sys.stdout.flush()
+                if mode_saved:
+                    kernel32.SetConsoleMode(handle, mode.value)
                 return "".join(buffer)
             if key == "\\x03":
                 clipboard("set", "".join(buffer))
