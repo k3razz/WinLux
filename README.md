@@ -49,7 +49,7 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ## Commands
 
-`help`, `update`, `api`, `api -save`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `edit`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `rs`, `restart`, `reload`, `exit`.
+`help`, `update`, `changelog VERSION` (`chl`, `cl`), `api`, `api -save`, `addon`, `prefetch`, `pwd`, `ls`, `cd PATH`, `mkdir`, `touch`, `cat`, `edit`, `cp`, `mv`, `rm`, `tree`, `find`, `gh get USER/REPO`, `py init`, `run FILE.py`, `sudo run FILE.py`, `rename-user NAME`, `prefetch`, `prefetch -set ascii NAME`, `prefetch -list ascii`, `clear`, `clr`, `net`, `curl`, `wget`, `stat`, `du`, `df`, `sort`, `uniq`, `rev`, `nl`, `tac`, `basename`, `dirname`, `seq`, `id`, `groups`, `which`, `type`, `true`, `false`, `rs`, `restart`, `reload`, `exit`.
 
 ### Editing files
 
@@ -186,3 +186,8 @@ WinLux does not invoke CMD, PowerShell, or Bash. The `run` command uses `subproc
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Changelog
+
+Use `changelog VERSION`, `chl VERSION`, or `cl VERSION` to display release notes for a version, for example `cl 0.2.6`. Entries are stored in `CHANGELOG.md`.
