@@ -933,6 +933,8 @@ class VirtualTerminal:
         """Enable or disable periodic update checks and automatic installation."""
         if params == ["-auto", "off"]:
             self.auto_update_seconds = None
+            self.auto_update_stop.set()
+            self.auto_update_thread = None
             self.save_settings()
             print("Автообновление выключено.")
             return
@@ -947,6 +949,7 @@ class VirtualTerminal:
             raise ValueError("интервал должен быть от 1 минуты до 365 дней")
         self.auto_update_seconds = seconds
         self.save_settings()
+        self.start_auto_update()
         print(f"Автообновление включено: проверка и установка каждые {params[1]} (пока WinLux запущен).")
 
     def auto_update_loop(self) -> None:
