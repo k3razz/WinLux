@@ -53,18 +53,18 @@ The `.env/` directory is generated automatically and excluded from Git. Virtual 
 
 ### Editing files
 
-Use `edit FILE` to open the built-in line editor. It supports:
+Use `edit FILE` to open the full-screen nano-style editor. Type normally and move the cursor with the arrow keys.
 
-- `:show` — display the current text with line numbers.
-- `:set N TEXT` — replace line N.
-- `:insert N TEXT` — insert text before line N.
-- `:delete N` — delete line N.
-- `:append TEXT` — add a line to the end.
-- `:w` — save and continue editing.
-- `:wq` — save and exit.
-- `:q!` — exit without saving.
+- `Ctrl+O` — save the current file.
+- `Ctrl+X` — exit; if there are unsaved changes, choose **Y** to save or **N** to discard.
+- `Ctrl+G` — show the keyboard help.
+- `Enter` — start a new line.
+- `Backspace` / `Delete` — delete text.
+- `Ctrl+K` — cut the current line; `Ctrl+U` — insert the cut line.
+- `Home` / `End`, `Page Up` / `Page Down` — navigate the text.
 
 Example: `edit notes.txt`. Files are edited inside WinLux's virtual filesystem.
+
 
 ## Terminal display
 
