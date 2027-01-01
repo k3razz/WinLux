@@ -484,60 +484,200 @@ class VirtualTerminal:
         return target.read_text(encoding="utf-8", errors="replace")
 
     def edit_file(self, name: str) -> None:
-        """Open a simple line-based editor for a file in the virtual filesystem."""
+        """Open a small nano-style full-screen editor for a virtual file."""
         target = self.path(name)
         if target.exists() and target.is_dir():
             raise ValueError(f"{name}: это папка")
-        lines = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
-        print(f"Редактор: {self.fs.virtual_path(target)}")
-        print("Команды: :show, :set N ТЕКСТ, :insert N ТЕКСТ, :delete N, :append ТЕКСТ, :w, :wq, :q!")
-        print("Текущий текст:")
-        for number, line in enumerate(lines, 1):
-            print(f"{number:>4} | {line}")
-        while True:
-            try:
-                command = input("edit> ")
-            except (EOFError, KeyboardInterrupt):
-                print("\nИзменения не сохранены.")
-                return
-            if command == ":show":
-                for number, line in enumerate(lines, 1):
-                    print(f"{number:>4} | {line}")
-            elif command.startswith(":set "):
-                parts = command.split(" ", 2)
-                if len(parts) != 3 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= len(lines):
-                    print("Формат: :set N ТЕКСТ (номер существующей строки)")
-                    continue
-                lines[int(parts[1]) - 1] = parts[2]
-            elif command.startswith(":insert "):
-                parts = command.split(" ", 2)
-                if len(parts) != 3 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= len(lines) + 1:
-                    print("Формат: :insert N ТЕКСТ (вставка перед строкой N)")
-                    continue
-                lines.insert(int(parts[1]) - 1, parts[2])
-            elif command.startswith(":delete "):
-                parts = command.split()
-                if len(parts) != 2 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= len(lines):
-                    print("Формат: :delete N")
-                    continue
-                del lines[int(parts[1]) - 1]
-            elif command.startswith(":append "):
-                lines.append(command[len(":append "):])
-            elif command == ":w":
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text("\\n".join(lines) + ("\\n" if lines else ""), encoding="utf-8")
-                print("Файл сохранён.")
-            elif command == ":wq":
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text("\\n".join(lines) + ("\\n" if lines else ""), encoding="utf-8")
-                print("Файл сохранён.")
-                return
-            elif command == ":q!":
-                print("Изменения отменены.")
-                return
-            else:
-                print("Неизвестная команда. Используйте :show, :set, :insert, :delete, :append, :w, :wq или :q!")
+        try:
+            content = target.read_text(encoding="utf-8") if target.exists() else ""
+        except UnicodeDecodeError as error:
+            raise ValueError("файл не является UTF-8 текстом") from error
 
+        lines = content.splitlines()
+        if not lines:
+            lines = [""]
+        row = column = scroll = 0
+        changed = False
+        message = "Ctrl+O сохранить | Ctrl+X выход | Ctrl+G помощь"
+        clipboard = ""
+
+        def read_key() -> str:
+            if os.name == "nt":
+                import msvcrt
+                key = msvcrt.getwch()
+                if key in ("\x00", "\xe0"):
+                    special = msvcrt.getwch()
+                    return {
+                        "H": "UP", "P": "DOWN", "K": "LEFT", "M": "RIGHT",
+                        "G": "HOME", "O": "END", "I": "PGUP", "Q": "PGDN",
+                        "S": "DELETE",
+                    }.get(special, "")
+                return key
+            import termios
+            import tty
+            fd = sys.stdin.fileno()
+            previous = termios.tcgetattr(fd)
+            try:
+                tty.setraw(fd)
+                key = sys.stdin.read(1)
+                if key == "\x1b":
+                    following = sys.stdin.read(1)
+                    if following == "[":
+                        code = sys.stdin.read(1)
+                        if code in ("1", "4", "5", "6"):
+                            tail = sys.stdin.read(1)
+                            code += tail
+                        return {
+                            "A": "UP", "B": "DOWN", "C": "RIGHT", "D": "LEFT",
+                            "H": "HOME", "F": "END", "1~": "HOME", "4~": "END",
+                            "5~": "PGUP", "6~": "PGDN", "3~": "DELETE",
+                        }.get(code, "")
+                    return ""
+                return key
+            finally:
+                termios.tcsetattr(fd, termios.TCSADRAIN, previous)
+
+        def save() -> None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        def draw() -> None:
+            nonlocal scroll
+            width, height = shutil.get_terminal_size((80, 24))
+            body_height = max(1, height - 2)
+            if row < scroll:
+                scroll = row
+            elif row >= scroll + body_height:
+                scroll = row - body_height + 1
+            output = ["\033[H\033[2J"]
+            title = f" WinLux nano — {self.fs.virtual_path(target)} "
+            output.append("\033[7m" + title[:width].ljust(width) + "\033[0m\r\n")
+            for index in range(scroll, scroll + body_height):
+                if index < len(lines):
+                    text_line = lines[index]
+                    number = f"{index + 1:>4} "
+                    available = max(0, width - len(number))
+                    visible = text_line[max(0, column - available + 1):][:available] if index == row else text_line[:available]
+                    output.append(number + visible.ljust(available))
+                else:
+                    output.append("~".ljust(width))
+                output.append("\r\n")
+            footer = "^G Help  ^O Write Out  ^X Exit"
+            output.append("\033[7m" + footer[:width].ljust(width) + "\033[0m")
+            status = message + ("  [Modified]" if changed else "")
+            output.append("\r\n" + status[:width])
+            screen_row = row - scroll + 2
+            screen_col = min(width, 6 + column)
+            output.append(f"\033[{screen_row};{screen_col}H")
+            sys.stdout.write("".join(output))
+            sys.stdout.flush()
+
+        def confirm_save() -> bool:
+            nonlocal message
+            save()
+            message = f"Сохранено: {self.fs.virtual_path(target)}"
+            return True
+
+        sys.stdout.write("\033[?25l")
+        try:
+            while True:
+                draw()
+                key = read_key()
+                if key in ("\x18",):  # Ctrl+X
+                    if changed:
+                        message = "Есть несохранённые изменения: Ctrl+O сохранить, Ctrl+X выйти без сохранения"
+                        draw()
+                        answer = read_key()
+                        if answer == "\x0f":
+                            confirm_save()
+                        elif answer not in ("\x18", "y", "Y"):
+                            continue
+                    break
+                if key == "\x0f":  # Ctrl+O
+                    confirm_save()
+                    changed = False
+                elif key == "\x07":  # Ctrl+G
+                    message = "Стрелки — движение | Enter — новая строка | Backspace/Delete — удалить | Ctrl+O — сохранить | Ctrl+X — выход"
+                elif key == "\x0b":  # Ctrl+K
+                    clipboard = lines.pop(row)
+                    if not lines:
+                        lines = [""]
+                    row = min(row, len(lines) - 1)
+                    column = min(column, len(lines[row]))
+                    changed = True
+                    message = "Строка вырезана (Ctrl+U — вставить)"
+                elif key == "\x15":  # Ctrl+U
+                    lines.insert(row, clipboard)
+                    changed = True
+                    message = "Строка вставлена"
+                elif key == "UP":
+                    row = max(0, row - 1)
+                    column = min(column, len(lines[row]))
+                elif key == "DOWN":
+                    row = min(len(lines) - 1, row + 1)
+                    column = min(column, len(lines[row]))
+                elif key == "LEFT":
+                    if column:
+                        column -= 1
+                    elif row:
+                        row -= 1
+                        column = len(lines[row])
+                elif key == "RIGHT":
+                    if column < len(lines[row]):
+                        column += 1
+                    elif row < len(lines) - 1:
+                        row += 1
+                        column = 0
+                elif key == "HOME" or key == "\x01":
+                    column = 0
+                elif key == "END" or key == "\x05":
+                    column = len(lines[row])
+                elif key == "PGUP":
+                    row = max(0, row - max(1, shutil.get_terminal_size((80, 24)).lines - 3))
+                    column = min(column, len(lines[row]))
+                elif key == "PGDN":
+                    row = min(len(lines) - 1, row + max(1, shutil.get_terminal_size((80, 24)).lines - 3))
+                    column = min(column, len(lines[row]))
+                elif key in ("\r", "\n"):
+                    remainder = lines[row][column:]
+                    lines[row] = lines[row][:column]
+                    lines.insert(row + 1, remainder)
+                    row += 1
+                    column = 0
+                    changed = True
+                elif key in ("\x08", "\x7f"):
+                    if column:
+                        lines[row] = lines[row][:column - 1] + lines[row][column:]
+                        column -= 1
+                        changed = True
+                    elif row:
+                        column = len(lines[row - 1])
+                        lines[row - 1] += lines.pop(row)
+                        row -= 1
+                        changed = True
+                elif key == "DELETE":
+                    if column < len(lines[row]):
+                        lines[row] = lines[row][:column] + lines[row][column + 1:]
+                        changed = True
+                    elif row < len(lines) - 1:
+                        lines[row] += lines.pop(row + 1)
+                        changed = True
+                elif key == "\x04":  # Ctrl+D
+                    if len(lines) > 1 or lines[0]:
+                        lines.pop(row)
+                        if not lines:
+                            lines = [""]
+                        row = min(row, len(lines) - 1)
+                        column = min(column, len(lines[row]))
+                        changed = True
+                elif key.isprintable() and key not in ("\x1b",):
+                    lines[row] = lines[row][:column] + key + lines[row][column:]
+                    column += len(key)
+                    changed = True
+        finally:
+            sys.stdout.write("\033[?25h\033[2J\033[H")
+            sys.stdout.flush()
+        print(f"Файл сохранён: {self.fs.virtual_path(target)}" if not changed and target.exists() else "Редактор закрыт.")
     def protect(self, target: Path, name: str) -> None:
         """Refuse to remove or move the root, or the folder we are standing in."""
         current = self.path(self.cwd)
